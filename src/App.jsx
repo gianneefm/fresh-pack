@@ -128,6 +128,25 @@ const hexToRgb = (hex) => {
   return { r: (int >> 16) & 255, g: (int >> 8) & 255, b: int & 255 };
 };
 
+const hexToRgba = (hex, alpha) => {
+  const { r, g, b } = hexToRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
+/** --- NEON GLOW --- **/
+
+// Неоновое свечение по границе блока: светлая «трубка» (core) + широкое цветное гало (halo).
+// intensity масштабирует прозрачность всех слоёв (1 = полная яркость, меньше = приглушённее).
+const getNeonStyle = (coreColor, haloColor, intensity = 1) => ({
+  borderColor: hexToRgba(coreColor, 0.9),
+  boxShadow: [
+    `0 0 3px ${hexToRgba(coreColor, 0.9 * intensity)}`,
+    `0 0 10px ${hexToRgba(coreColor, 0.5 * intensity)}`,
+    `0 0 24px ${hexToRgba(haloColor, 0.85 * intensity)}`,
+    `inset 0 0 10px ${hexToRgba(haloColor, 0.45 * intensity)}`,
+  ].join(', '),
+});
+
 const STORAGE_KEY = 'fresh_pack_session';
 
 const isValidWeekNumber = (value) => Number.isInteger(value) && value >= 1 && value <= 53;
@@ -805,10 +824,13 @@ const ReleaseItem = ({ title, artist, score, coverLink, onClick }) => {
 const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColorClass, isNop = false, releases, computedColor, emptyColor, tierRatio, onRowClick, onReleaseClick }) => {
   const rowRef = useRef(null);
   const avg = releases.length ? releases.reduce((acc, r) => acc + (r.score ?? 0), 0) / releases.length : 0;
+  // Неон: светлая линия по границе строки (rowBgColor) и гало цвета тира (bgColor); NOP светится слабее
+  const neonStyle = getNeonStyle(rowBgColor, bgColor, isNop ? 0.35 : 1);
   return (
-    <section ref={rowRef} className="w-full mb-8 last:mb-0 pb-8 font-sans">
+    // Отрицательный margin + padding: свечение выходит за границы строки, но не обрезается при экспорте PNG
+    <section ref={rowRef} className="-mx-4 px-4 pt-4 mb-8 last:mb-0 pb-8 font-sans">
       <div classNa11me="bg-black p-0.5 rounded-3xl"> 
-        <div className={`flex flex-col sm:flex-row rounded-2xl overflow-hidden border border-white/10 shadow-md relative group/row transition-all`} style={{ background: `${listBgColor ?? rowBgColor}` }}>
+        <div className={`flex flex-col sm:flex-row rounded-2xl overflow-hidden border-2 relative group/row transition-all`} style={{ background: `${listBgColor ?? rowBgColor}`, ...neonStyle }}>
           <div className={`flex flex-col items-center justify-center py-6 sm:py-0 sm:w-28 md:w-32 flex-shrink-0 gap-1 ${textColorClass} shadow-xl ${isNop ? '' : 'cursor-pointer hover:brightness-110'}`} 
                onClick={isNop ? undefined : () => exportElement(rowRef, `Tier-${label}`)} style={{ background: `${bgColor}` }}>
             {Icon && <Icon className="size-6 sm:size-7 opacity-90" />}
@@ -879,8 +901,10 @@ const GradientStar = ({ percentage, score, sizeClass = 'size-7', isNA = false, c
 
 const RankFooter = ({ avgScore, isNAState, tierRatio, tierLabel, labelText, computedColor, emptyColor }) => {
   const footerStarPercentage = isNAState ? 100 : tierRatio * 100;
+  // Неоновая рамка футера тира: цвет считается из ratio тира, свечение мягче, чем у строки
+  const neonStyle = getNeonStyle(computedColor, computedColor, 0.6);
   return (
-    <div className="flex flex-row items-center justify-center p-4 select-none bg-black rounded-2xl border border-white/10 backdrop-blur-md mt-2 gap-8 text-center font-sans">
+    <div className="flex flex-row items-center justify-center p-4 select-none bg-black rounded-2xl border backdrop-blur-md mt-4 gap-8 text-center font-sans" style={neonStyle}>
       <div className="flex-shrink-0 font-bold">{labelText}</div>
       <div className="flex flex-col items-center gap-1">
         <GradientStar percentage={footerStarPercentage} score={avgScore} sizeClass="size-10 sm:size-12" isNA={false} starColor={computedColor} emptyColor={emptyColor}/>
@@ -1142,14 +1166,15 @@ const FreshPackOFlow = () => {
     }
   }, [weekNumber, weekYear, releases]);
 
-  // rowBgColor используется только для расчёта цветов звёзд в футерах тиров и секторов диаграммы,
-  // listBgColor (примерные hex-цвета из w27: Tailwind-цвет с 60% прозрачностью поверх чёрного фона) используется как фон строки с карточками.
+  // Новогодняя палитра тиров: хвоя → зелень → золото → медь → рубин.
+  // rowBgColor используется для расчёта цветов звёзд в футерах тиров, секторов диаграммы и как светлая линия неона,
+  // listBgColor — фон строки с карточками, bgColor — плашка тира и гало неона.
   const tierBase = useMemo(() => [
-    { label: "TOP", icon: Star, bgColor: "#0a6f4d", rowBgColor: "#92efce", listBgColor: "#134936", textColorClass: "text-white" },
-    { label: "POP", icon: TrendingUp, bgColor: "#76862c", rowBgColor: "#ecffbd", listBgColor: "#4B5C23", textColorClass: "text-white" },
-    { label: "MOP", icon: Minus, bgColor: "#f59e0b", rowBgColor: "#ffe089", listBgColor: "#935F07", textColorClass: "text-white" },
-    { label: "FLOP", icon: TrendingDown, bgColor: "#ea580c", rowBgColor: "#f9b18b", listBgColor: "#95450D", textColorClass: "text-white" },
-    { label: "STOP", icon: XCircle, bgColor: "#ef4444", rowBgColor: "#fc8585", listBgColor: "#841717", textColorClass: "text-white" }
+    { label: "TOP",  icon: Star,         bgColor: "#0b6b3a", rowBgColor: "#8fe6b4", listBgColor: "#074023", textColorClass: "text-white" },
+    { label: "POP",  icon: TrendingUp,   bgColor: "#3f8f4a", rowBgColor: "#b3e6b9", listBgColor: "#26562c", textColorClass: "text-white" },
+    { label: "MOP",  icon: Minus,        bgColor: "#d4a017", rowBgColor: "#f5dc90", listBgColor: "#7f600e", textColorClass: "text-white" },
+    { label: "FLOP", icon: TrendingDown, bgColor: "#c2571a", rowBgColor: "#f0b48f", listBgColor: "#743410", textColorClass: "text-white" },
+    { label: "STOP", icon: XCircle,      bgColor: "#b3122b", rowBgColor: "#f4929f", listBgColor: "#6b0b1a", textColorClass: "text-white" }
   ], []);
 
   const metrics = useMemo(() => {
