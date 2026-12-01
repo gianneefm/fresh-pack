@@ -1,7 +1,33 @@
 import React, { useMemo, useId, useRef, useState } from 'react';
-import { Star, TrendingUp, Minus, TrendingDown, XCircle, Plus, X, Edit2, Trash2, AlertTriangle, Crown, Pencil, Check, ListOrdered } from 'lucide-react';
+import { Star, TrendingUp, Minus, TrendingDown, XCircle, Plus, X, Edit2, Trash2, AlertTriangle, Crown, Pencil, Check, ListOrdered, Snowflake } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Sector } from 'recharts';
 import { toPng } from 'html-to-image';
+
+/** --- TIER COLORS: ЕДИНСТВЕННЫЙ ИСТОЧНИК ЦВЕТОВ ТИРОВ --- **/
+
+// Чтобы сменить цветовую схему, достаточно изменить только этот массив: все остальные места
+// (цвета оценок, градиент заголовка, гирлянда, бейдж издания, неон, звёзды, диаграмма) берут цвета отсюда.
+// bgColor — плашка тира и гало неона; rowBgColor — светлая линия неона и расчёт цветов звёзд/диаграммы;
+// listBgColor — фон строки с карточками.
+const tierBase = [
+  { label: "TOP",  icon: Star,         bgColor: "#0b6b3a", rowBgColor: "#8fe6b4", listBgColor: "#074023", textColorClass: "text-white" },
+  { label: "POP",  icon: TrendingUp,   bgColor: "#3f8f4a", rowBgColor: "#b3e6b9", listBgColor: "#26562c", textColorClass: "text-white" },
+  { label: "MOP",  icon: Minus,        bgColor: "#d4a017", rowBgColor: "#f5dc90", listBgColor: "#7f600e", textColorClass: "text-white" },
+  { label: "FLOP", icon: TrendingDown, bgColor: "#c2571a", rowBgColor: "#f0b48f", listBgColor: "#743410", textColorClass: "text-white" },
+  { label: "STOP", icon: XCircle,      bgColor: "#b3122b", rowBgColor: "#f4929f", listBgColor: "#6b0b1a", textColorClass: "text-white" }
+];
+
+// Временная категория для релизов без оценки (без иконки, не участвует в статистике и скачивании)
+const NOP_TIER = { label: "NOP", icon: null, bgColor: "#585855", rowBgColor: "#b0afac", textColorClass: "text-white", isNop: true };
+
+// Оценка (шкала 0–5), с которой начинается «чистый» цвет каждого тира; между точками цвета плавно перетекают
+const TIER_SCORE_ANCHORS = { STOP: 0, FLOP: 1, MOP: 2, POP: 3.75, TOP: 4.5 };
+
+const getTier = (label) => tierBase.find(t => t.label === label);
+
+// Яркий акцент тира для текста и свечения на чёрном фоне: середина между плашкой (bgColor) и светлым тоном (rowBgColor).
+// Тёмный bgColor на чёрном фоне читается плохо, а чистый rowBgColor слишком пастельный.
+const getTierAccent = (tier) => interpolateColor(tier.bgColor, tier.rowBgColor, 0.5);
 
 /** --- FONTS --- **/
 
@@ -360,14 +386,16 @@ const interpolateColor = (color1, color2, factor) => {
   return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
 };
 
+// Цвет оценки: плавный переход между акцентами тиров (от STOP к TOP), все цвета берутся из tierBase
 const getDynamicColor = (score) => {
-  const scale = [{ t: 0, c: '#B91C1C' }, { t: 1, c: '#EA580C' }, { t: 2, c: '#F59E0B' }, { t: 3.75, c: '#7D9A3A' }, { t: 4.5, c: '#059669' }];
+  const scale = [...tierBase].reverse().map(t => ({ t: TIER_SCORE_ANCHORS[t.label], c: getTierAccent(t) }));
+  const last = scale.length - 1;
   if (score <= 0) return scale[0].c;
-  if (score >= 5) return scale[4].c;
-  for (let i = 0; i < scale.length - 1; i++) {
+  if (score >= 5) return scale[last].c;
+  for (let i = 0; i < last; i++) {
     if (score >= scale[i].t && score <= scale[i + 1].t) return interpolateColor(scale[i].c, scale[i + 1].c, (score - scale[i].t) / (scale[i + 1].t - scale[i].t));
   }
-  return scale[4].c;
+  return scale[last].c;
 };
 
 const getRankLabel = (score, isNA) => isNA ? "N/A" : score >= 4.5 ? "TOP" : score >= 3.75 ? "POP" : score >= 2.5 ? "MOP" : score >= 1 ? "FLOP" : "STOP";
@@ -1102,22 +1130,102 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantIndex, domin
   );
 };
 
+/** --- DECEMBER EDITION --- **/
+
+// Надпись на бейдже сезонного издания (меняется в одном месте)
+const SEASON_EDITION_LABEL = 'DECEMBER EDITION';
+
+// Гирлянда: провисающий провод с лампочками, цвета лампочек берутся из tierBase по кругу
+const GARLAND_BULBS = 16;
+const GARLAND_SWAGS = 4;
+const garlandY = (xPercent) => 1 + 6 * Math.abs(Math.sin((Math.PI * xPercent * GARLAND_SWAGS) / 100));
+
+const Garland = () => {
+  const bulbs = Array.from({ length: GARLAND_BULBS }, (_, i) => {
+    const x = ((i + 0.5) / GARLAND_BULBS) * 100;
+    return { x, y: garlandY(x), color: getTierAccent(tierBase[i % tierBase.length]) };
+  });
+  const wire = Array.from({ length: 101 }, (_, i) => `${i},${garlandY(i)}`).join(' ');
+  return (
+    <div className="relative w-full h-8 mb-5" aria-hidden="true">
+      <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 10" preserveAspectRatio="none">
+        <polyline points={wire} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {bulbs.map((b, i) => (
+        <span
+          key={i}
+          className="absolute w-1.5 h-2.5 rounded-full"
+          style={{
+            left: `${b.x}%`,
+            top: `${b.y * 10}%`,
+            transform: 'translateX(-50%)',
+            background: b.color,
+            boxShadow: `0 0 4px ${b.color}, 0 0 12px ${hexToRgba(b.color, 0.8)}`,
+          }}
+        />
+      ))}
+    </div>
+  );
+};
+
+// Снежинки на фоне заголовка: позиция (%), размер (px), прозрачность
+const SNOWFLAKES = [
+  { left: 4,  top: 34, size: 18, opacity: 0.30 },
+  { left: 12, top: 72, size: 12, opacity: 0.20 },
+  { left: 22, top: 22, size: 10, opacity: 0.25 },
+  { left: 78, top: 26, size: 12, opacity: 0.25 },
+  { left: 88, top: 68, size: 16, opacity: 0.20 },
+  { left: 95, top: 36, size: 20, opacity: 0.30 },
+  { left: 50, top: 92, size: 10, opacity: 0.20 },
+];
+
+// Бейдж «DECEMBER EDITION»: неоновая золотая рамка (цвет MOP), снежинки по краям в цветах TOP и STOP
+const EditionBadge = () => {
+  const gold = getTier('MOP');
+  const leftColor = getTierAccent(getTier('TOP'));
+  const rightColor = getTierAccent(getTier('STOP'));
+  return (
+    <div
+      className="inline-flex items-center gap-3 px-5 py-1.5 mt-4 rounded-full border-2"
+      style={{ background: 'rgba(0,0,0,0.7)', ...getNeonStyle(gold.rowBgColor, gold.bgColor, 0.9) }}
+    >
+      <Snowflake size={14} style={{ color: leftColor, filter: `drop-shadow(0 0 4px ${leftColor})` }} />
+      <span
+        className="text-[11px] sm:text-sm font-black uppercase"
+        style={{ letterSpacing: '0.35em', paddingLeft: '0.35em', color: gold.rowBgColor, textShadow: `0 0 8px ${hexToRgba(gold.bgColor, 0.9)}` }}
+      >
+        {SEASON_EDITION_LABEL}
+      </span>
+      <Snowflake size={14} style={{ color: rightColor, filter: `drop-shadow(0 0 4px ${rightColor})` }} />
+    </div>
+  );
+};
+
 const Header = ({ weekNumber, dateRangeText }) => {
   const ref = useRef(null);
+  // Градиент заголовка собирается из акцентов тиров от TOP к STOP
+  const titleGradient = `linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')})`;
   return (
     <header ref={ref} className="flex flex-col items-center mb-10 text-center select-none pb-4 font-sans relative">
       <div className="absolute inset-0 z-50 opacity-0 cursor-pointer" onClick={() => exportElement(ref, 'Header')} />
-      <h1 className="font-black tracking-tighter uppercase bg-clip-text text-transparent leading-[1.2] px-8" style={{ backgroundImage: 'linear-gradient(to right, #059669, #7d9a3a, #f59e0b, #ea580c, #ef4444)', whiteSpace: 'nowrap', WebkitBackgroundClip: 'text', backgroundClip: 'text', fontSize: 'clamp(1.5rem, 8.5vw, 5rem)' }}>FRESH PACK O'FLOW</h1>
-      <p className="text-lg sm:text-2xl font-bold mt-2 text-gray-400">{dateRangeText}</p>
+      {SNOWFLAKES.map((s, i) => (
+        <Snowflake
+          key={i}
+          aria-hidden="true"
+          className="absolute pointer-events-none text-white"
+          style={{ left: `${s.left}%`, top: `${s.top}%`, width: s.size, height: s.size, opacity: s.opacity }}
+        />
+      ))}
+      <Garland />
+      <h1 className="font-black tracking-tighter uppercase bg-clip-text text-transparent leading-[1.2] px-8" style={{ backgroundImage: titleGradient, whiteSpace: 'nowrap', WebkitBackgroundClip: 'text', backgroundClip: 'text', fontSize: 'clamp(1.5rem, 8.5vw, 5rem)' }}>FRESH PACK O'FLOW</h1>
+      <EditionBadge />
+      <p className="text-lg sm:text-2xl font-bold mt-3 text-gray-400">{dateRangeText}</p>
       <p className="text-sm sm:text-base font-extrabold tracking-widest text-gray-600 mt-1 uppercase">WEEK {weekNumber}</p>
     </header>
   );
 };
 
 /** --- MAIN APP --- **/
-
-// Временная категория для релизов без оценки (без иконки, не участвует в статистике и скачивании)
-const NOP_TIER = { label: "NOP", icon: null, bgColor: "#585855", rowBgColor: "#b0afac", textColorClass: "text-white", isNop: true };
 
 const FreshPackOFlow = () => {
   useAppFont();
@@ -1166,17 +1274,6 @@ const FreshPackOFlow = () => {
     }
   }, [weekNumber, weekYear, releases]);
 
-  // Новогодняя палитра тиров: хвоя → зелень → золото → медь → рубин.
-  // rowBgColor используется для расчёта цветов звёзд в футерах тиров, секторов диаграммы и как светлая линия неона,
-  // listBgColor — фон строки с карточками, bgColor — плашка тира и гало неона.
-  const tierBase = useMemo(() => [
-    { label: "TOP",  icon: Star,         bgColor: "#0b6b3a", rowBgColor: "#8fe6b4", listBgColor: "#074023", textColorClass: "text-white" },
-    { label: "POP",  icon: TrendingUp,   bgColor: "#3f8f4a", rowBgColor: "#b3e6b9", listBgColor: "#26562c", textColorClass: "text-white" },
-    { label: "MOP",  icon: Minus,        bgColor: "#d4a017", rowBgColor: "#f5dc90", listBgColor: "#7f600e", textColorClass: "text-white" },
-    { label: "FLOP", icon: TrendingDown, bgColor: "#c2571a", rowBgColor: "#f0b48f", listBgColor: "#743410", textColorClass: "text-white" },
-    { label: "STOP", icon: XCircle,      bgColor: "#b3122b", rowBgColor: "#f4929f", listBgColor: "#6b0b1a", textColorClass: "text-white" }
-  ], []);
-
   const metrics = useMemo(() => {
     const grouped = { TOP: [], POP: [], MOP: [], FLOP: [], STOP: [], NOP: [] };
     const scored = releases.filter(r => r.score !== null);
@@ -1216,7 +1313,7 @@ const FreshPackOFlow = () => {
       scoredCount: scored.length,
       tierStats
     };
-  }, [releases, tierBase]);
+  }, [releases]);
 
   const handleSave = (data) => {
     if (isEditing) {
