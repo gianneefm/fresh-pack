@@ -1135,27 +1135,21 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantIndex, domin
 // Надпись на бейдже сезонного издания (меняется в одном месте)
 const SEASON_EDITION_LABEL = 'DECEMBER EDITION';
 
-// Цвет бейджа издания (не цвет тира, задаётся отдельно)
-const SEASON_ACCENT_COLOR = '#b5fff8';
-
-// Собственный цвет бейджа издания (не из tierBase)
+// Цвет бейджа издания: задан отдельно и не зависит от палитры тиров
 const EDITION_COLOR = '#b5fff8';
 
-// Цвет бейджа издания (собственный, не из tierBase)
-const EDITION_COLOR = '#b5fff8';
-
-// Бейдж «DECEMBER EDITION»: сплошная плашка (как у тиров) с неоновым свечением цвета SEASON_ACCENT_COLOR
+// Бейдж «DECEMBER EDITION»: сплошная плашка (как у тиров) с неоновым свечением цвета EDITION_COLOR
 const EditionBadge = () => (
   <div
-    className="inline-block mb-3 px-4 py-1 rounded-md text-[11px] sm:text-sm font-black uppercase text-black"
+    className="inline-block mb-3 px-3 py-1 rounded-md text-[10px] sm:text-xs font-black uppercase text-black"
     style={{
-      background: SEASON_ACCENT_COLOR,
-      letterSpacing: '0.3em',
-      paddingLeft: 'calc(1rem + 0.3em)',
+      background: EDITION_COLOR,
+      letterSpacing: '0.25em',
+      paddingLeft: 'calc(0.75rem + 0.25em)',
       boxShadow: [
-        `0 0 3px ${hexToRgba(SEASON_ACCENT_COLOR, 0.9)}`,
-        `0 0 10px ${hexToRgba(SEASON_ACCENT_COLOR, 0.65)}`,
-        `0 0 26px ${hexToRgba(SEASON_ACCENT_COLOR, 0.5)}`,
+        `0 0 4px ${hexToRgba(EDITION_COLOR, 0.9)}`,
+        `0 0 12px ${hexToRgba(EDITION_COLOR, 0.7)}`,
+        `0 0 28px ${hexToRgba(EDITION_COLOR, 0.5)}`,
       ].join(', '),
     }}
   >
