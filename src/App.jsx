@@ -1,5 +1,5 @@
 import React, { useMemo, useId, useRef, useState } from 'react';
-import { Star, TrendingUp, Minus, TrendingDown, XCircle, Plus, X, Edit2, Trash2, AlertTriangle, Crown, Pencil, Check, ListOrdered, Snowflake } from 'lucide-react';
+import { Star, TrendingUp, Minus, TrendingDown, XCircle, Plus, X, Edit2, Trash2, AlertTriangle, Crown, Pencil, Check, ListOrdered } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Sector } from 'recharts';
 import { toPng } from 'html-to-image';
 
@@ -1083,7 +1083,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantIndex, domin
 
   return (
     <footer ref={footerRef} className="mt-12 w-full flex flex-col items-center justify-center select-none overflow-hidden mb-12 font-sans bg-black">
-      <div className="w-full bg-white/5 border-t border-x border-white/10 px-4 sm:px-10 flex flex-col items-center min-h-[620px]" style={{ clipPath: 'polygon(5% 0%, 95% 0%, 100% 100%, 0% 100%)' }}>
+      <div className="w-full px-4 sm:px-10 flex flex-col items-center min-h-[620px]">
         <div className="w-full flex flex-col items-center pt-8">
           <div className="w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 relative">
             <ResponsiveContainer width="100%" height="100%">
@@ -1135,68 +1135,20 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantIndex, domin
 // Надпись на бейдже сезонного издания (меняется в одном месте)
 const SEASON_EDITION_LABEL = 'DECEMBER EDITION';
 
-// Гирлянда: провисающий провод с лампочками, цвета лампочек берутся из tierBase по кругу
-const GARLAND_BULBS = 16;
-const GARLAND_SWAGS = 4;
-const garlandY = (xPercent) => 1 + 6 * Math.abs(Math.sin((Math.PI * xPercent * GARLAND_SWAGS) / 100));
-
-const Garland = () => {
-  const bulbs = Array.from({ length: GARLAND_BULBS }, (_, i) => {
-    const x = ((i + 0.5) / GARLAND_BULBS) * 100;
-    return { x, y: garlandY(x), color: getTierAccent(tierBase[i % tierBase.length]) };
-  });
-  const wire = Array.from({ length: 101 }, (_, i) => `${i},${garlandY(i)}`).join(' ');
-  return (
-    <div className="relative w-full h-8 mb-5" aria-hidden="true">
-      <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 10" preserveAspectRatio="none">
-        <polyline points={wire} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-      </svg>
-      {bulbs.map((b, i) => (
-        <span
-          key={i}
-          className="absolute w-1.5 h-2.5 rounded-full"
-          style={{
-            left: `${b.x}%`,
-            top: `${b.y * 10}%`,
-            transform: 'translateX(-50%)',
-            background: b.color,
-            boxShadow: `0 0 4px ${b.color}, 0 0 12px ${hexToRgba(b.color, 0.8)}`,
-          }}
-        />
-      ))}
-    </div>
-  );
-};
-
-// Снежинки на фоне заголовка: позиция (%), размер (px), прозрачность
-const SNOWFLAKES = [
-  { left: 4,  top: 34, size: 18, opacity: 0.30 },
-  { left: 12, top: 72, size: 12, opacity: 0.20 },
-  { left: 22, top: 22, size: 10, opacity: 0.25 },
-  { left: 78, top: 26, size: 12, opacity: 0.25 },
-  { left: 88, top: 68, size: 16, opacity: 0.20 },
-  { left: 95, top: 36, size: 20, opacity: 0.30 },
-  { left: 50, top: 92, size: 10, opacity: 0.20 },
-];
-
-// Бейдж «DECEMBER EDITION»: неоновая золотая рамка (цвет MOP), снежинки по краям в цветах TOP и STOP
+// Бейдж «DECEMBER EDITION»: неоновая рамка и подсветка текста в цвете MOP (берётся из tierBase)
 const EditionBadge = () => {
   const gold = getTier('MOP');
-  const leftColor = getTierAccent(getTier('TOP'));
-  const rightColor = getTierAccent(getTier('STOP'));
   return (
     <div
-      className="inline-flex items-center gap-3 px-5 py-1.5 mt-4 rounded-full border-2"
+      className="inline-flex items-center px-6 py-1.5 mt-4 rounded-full border-2"
       style={{ background: 'rgba(0,0,0,0.7)', ...getNeonStyle(gold.rowBgColor, gold.bgColor, 0.9) }}
     >
-      <Snowflake size={14} style={{ color: leftColor, filter: `drop-shadow(0 0 4px ${leftColor})` }} />
       <span
         className="text-[11px] sm:text-sm font-black uppercase"
         style={{ letterSpacing: '0.35em', paddingLeft: '0.35em', color: gold.rowBgColor, textShadow: `0 0 8px ${hexToRgba(gold.bgColor, 0.9)}` }}
       >
         {SEASON_EDITION_LABEL}
       </span>
-      <Snowflake size={14} style={{ color: rightColor, filter: `drop-shadow(0 0 4px ${rightColor})` }} />
     </div>
   );
 };
@@ -1208,15 +1160,6 @@ const Header = ({ weekNumber, dateRangeText }) => {
   return (
     <header ref={ref} className="flex flex-col items-center mb-10 text-center select-none pb-4 font-sans relative">
       <div className="absolute inset-0 z-50 opacity-0 cursor-pointer" onClick={() => exportElement(ref, 'Header')} />
-      {SNOWFLAKES.map((s, i) => (
-        <Snowflake
-          key={i}
-          aria-hidden="true"
-          className="absolute pointer-events-none text-white"
-          style={{ left: `${s.left}%`, top: `${s.top}%`, width: s.size, height: s.size, opacity: s.opacity }}
-        />
-      ))}
-      <Garland />
       <h1 className="font-black tracking-tighter uppercase bg-clip-text text-transparent leading-[1.2] px-8" style={{ backgroundImage: titleGradient, whiteSpace: 'nowrap', WebkitBackgroundClip: 'text', backgroundClip: 'text', fontSize: 'clamp(1.5rem, 8.5vw, 5rem)' }}>FRESH PACK O'FLOW</h1>
       <EditionBadge />
       <p className="text-lg sm:text-2xl font-bold mt-3 text-gray-400">{dateRangeText}</p>
