@@ -57,7 +57,8 @@ const getMetaTextStyle = (weight) => ({
 });
 
 const FONT_CSS = `
-  :root { --app-font: ${APP_FONT_FAMILY}; }
+  :root { --app-font: ${APP_FONT_FAMILY}; --header-date-size: 1.125rem; }
+  @media (min-width: 640px) { :root { --header-date-size: 1.5rem; } }
   html, body, #root, button, input, textarea, select, .font-sans, svg text, svg tspan {
     font-family: var(--app-font) !important;
   }
@@ -1138,14 +1139,20 @@ const SEASON_EDITION_LABEL = 'DECEMBER EDITION';
 // Цвет бейджа издания: задан отдельно и не зависит от палитры тиров
 const EDITION_COLOR = '#b5fff8';
 
-// Бейдж «DECEMBER EDITION»: надзаголовок над названием — разреженный капс, по бокам тонкие линии, тающие к краям.
-// Цвет текста и линий — EDITION_COLOR.
+// Размеры шрифта хедера: заголовок, строка с датами и метка издания.
+// Метка набрана средним размером между заголовком и датой (среднее считается средствами CSS calc).
+const HEADER_TITLE_SIZE = 'clamp(1.5rem, 8.5vw, 5rem)';
+const HEADER_DATE_SIZE = 'var(--header-date-size)';
+const EDITION_FONT_SIZE = `calc((${HEADER_TITLE_SIZE} + ${HEADER_DATE_SIZE}) / 2)`;
+
+// Бейдж «DECEMBER EDITION»: под заголовком, текст в овальной пилюле, по бокам тонкие линии, тающие к краям.
+// Цвет текста, рамки пилюли и линий — EDITION_COLOR.
 const EditionBadge = () => (
-  <div className="flex items-center gap-3 w-full max-w-md mb-2">
+  <div className="flex items-center gap-3 w-full max-w-4xl mt-3">
     <span className="h-px flex-1" style={{ background: `linear-gradient(to right, transparent, ${EDITION_COLOR})` }} />
     <span
-      className="text-[10px] sm:text-xs font-black uppercase"
-      style={{ letterSpacing: '0.4em', paddingLeft: '0.4em', color: EDITION_COLOR }}
+      className="inline-block font-black uppercase whitespace-nowrap rounded-full border-2 px-4 py-1 leading-none"
+      style={{ fontSize: EDITION_FONT_SIZE, letterSpacing: '0.08em', paddingLeft: 'calc(1rem + 0.08em)', color: EDITION_COLOR, borderColor: EDITION_COLOR }}
     >
       {SEASON_EDITION_LABEL}
     </span>
@@ -1160,9 +1167,9 @@ const Header = ({ weekNumber, dateRangeText }) => {
   return (
     <header ref={ref} className="flex flex-col items-center mb-10 text-center select-none pb-4 font-sans relative">
       <div className="absolute inset-0 z-50 opacity-0 cursor-pointer" onClick={() => exportElement(ref, 'Header')} />
+      <h1 className="font-black tracking-tighter uppercase bg-clip-text text-transparent leading-[1.2] px-8" style={{ backgroundImage: titleGradient, whiteSpace: 'nowrap', WebkitBackgroundClip: 'text', backgroundClip: 'text', fontSize: HEADER_TITLE_SIZE }}>FRESH PACK O'FLOW</h1>
       <EditionBadge />
-      <h1 className="font-black tracking-tighter uppercase bg-clip-text text-transparent leading-[1.2] px-8" style={{ backgroundImage: titleGradient, whiteSpace: 'nowrap', WebkitBackgroundClip: 'text', backgroundClip: 'text', fontSize: 'clamp(1.5rem, 8.5vw, 5rem)' }}>FRESH PACK O'FLOW</h1>
-      <p className="text-lg sm:text-2xl font-bold mt-2 text-gray-400">{dateRangeText}</p>
+      <p className="font-bold mt-3 text-gray-400" style={{ fontSize: HEADER_DATE_SIZE }}>{dateRangeText}</p>
       <p className="text-sm sm:text-base font-extrabold tracking-widest text-gray-600 mt-1 uppercase">WEEK {weekNumber}</p>
     </header>
   );
