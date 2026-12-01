@@ -1143,7 +1143,7 @@ const EDITION_COLOR = '#b5fff8';
 // Метка набрана средним размером между заголовком и датой (среднее считается средствами CSS calc).
 const HEADER_TITLE_SIZE = 'clamp(1.5rem, 8.5vw, 5rem)';
 const HEADER_DATE_SIZE = 'var(--header-date-size)';
-const EDITION_FONT_SIZE = `calc((${HEADER_TITLE_SIZE} + ${HEADER_DATE_SIZE}) / 2)`;
+const EDITION_FONT_SIZE = `calc((${HEADER_TITLE_SIZE} + ${HEADER_DATE_SIZE}) / 3)`;
 
 // Бейдж «DECEMBER EDITION»: под заголовком, текст в овальной пилюле, по бокам тонкие линии, тающие к краям.
 // Цвет текста, рамки пилюли и линий — EDITION_COLOR.
@@ -1152,7 +1152,7 @@ const EditionBadge = () => (
     <span className="h-px flex-1" style={{ background: `linear-gradient(to right, transparent, ${EDITION_COLOR})` }} />
     <span
       className="inline-block font-black uppercase whitespace-nowrap rounded-full border-2 px-4 py-1 leading-none"
-      style={{ fontSize: EDITION_FONT_SIZE, letterSpacing: '0.08em', paddingLeft: 'calc(1rem + 0.08em)', color: EDITION_COLOR, borderColor: EDITION_COLOR }}
+      style={{ fontSize: EDITION_FONT_SIZE, letterSpacing: '0.08em', paddingLeft: 'calc(1rem + 0.08em)', color: '#000000', backgroundColor: '#99fff5' }}
     >
       {SEASON_EDITION_LABEL}
     </span>
