@@ -6,7 +6,7 @@ import { toPng } from 'html-to-image';
 /** --- TIER COLORS: ЕДИНСТВЕННЫЙ ИСТОЧНИК ЦВЕТОВ ТИРОВ --- **/
 
 // Чтобы сменить цветовую схему, достаточно изменить только этот массив: все остальные места
-// (цвета оценок, градиент заголовка, гирлянда, бейдж издания, неон, звёзды, диаграмма) берут цвета отсюда.
+// (цвета оценок, градиент заголовка, неон, звёзды, диаграмма) берут цвета отсюда.
 // bgColor — плашка тира и гало неона; rowBgColor — светлая линия неона и расчёт цветов звёзд/диаграммы;
 // listBgColor — фон строки с карточками.
 const tierBase = [
@@ -1138,22 +1138,18 @@ const SEASON_EDITION_LABEL = 'DECEMBER EDITION';
 // Цвет бейджа издания: задан отдельно и не зависит от палитры тиров
 const EDITION_COLOR = '#b5fff8';
 
-// Бейдж «DECEMBER EDITION»: сплошная плашка (как у тиров) с неоновым свечением цвета EDITION_COLOR
+// Бейдж «DECEMBER EDITION»: надзаголовок над названием — разреженный капс, по бокам тонкие линии, тающие к краям.
+// Цвет текста и линий — EDITION_COLOR.
 const EditionBadge = () => (
-  <div
-    className="inline-block mb-3 px-3 py-1 rounded-md text-[10px] sm:text-xs font-black uppercase text-black"
-    style={{
-      background: EDITION_COLOR,
-      letterSpacing: '0.25em',
-      paddingLeft: 'calc(0.75rem + 0.25em)',
-      boxShadow: [
-        `0 0 4px ${hexToRgba(EDITION_COLOR, 0.9)}`,
-        `0 0 12px ${hexToRgba(EDITION_COLOR, 0.7)}`,
-        `0 0 28px ${hexToRgba(EDITION_COLOR, 0.5)}`,
-      ].join(', '),
-    }}
-  >
-    {SEASON_EDITION_LABEL}
+  <div className="flex items-center gap-3 w-full max-w-md mb-2">
+    <span className="h-px flex-1" style={{ background: `linear-gradient(to right, transparent, ${EDITION_COLOR})` }} />
+    <span
+      className="text-[10px] sm:text-xs font-black uppercase"
+      style={{ letterSpacing: '0.4em', paddingLeft: '0.4em', color: EDITION_COLOR }}
+    >
+      {SEASON_EDITION_LABEL}
+    </span>
+    <span className="h-px flex-1" style={{ background: `linear-gradient(to left, transparent, ${EDITION_COLOR})` }} />
   </div>
 );
 
