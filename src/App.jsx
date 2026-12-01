@@ -1134,7 +1134,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantIndex, domin
 /** --- DECEMBER EDITION --- **/
 
 // Надпись на бейдже сезонного издания (меняется в одном месте)
-const SEASON_EDITION_LABEL = 'DECEMBER EDITION';
+const SEASON_EDITION_LABEL = 'DECEMBER SEASON';
 
 // Цвет бейджа издания: задан отдельно и не зависит от палитры тиров
 const EDITION_COLOR = '#b5fff8';
