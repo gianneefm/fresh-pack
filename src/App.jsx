@@ -1135,35 +1135,21 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantIndex, domin
 // Надпись на бейдже сезонного издания (меняется в одном месте)
 const SEASON_EDITION_LABEL = 'DECEMBER EDITION';
 
-// Бейдж «DECEMBER EDITION»: неоновая рамка и подсветка текста в цвете MOP (берётся из tierBase)
-const EditionBadge = () => {
-  const gold = getTier('MOP');
-  return (
-    <div
-      className="inline-flex items-center px-6 py-1.5 mt-4 rounded-full border-2"
-      style={{ background: 'rgba(0,0,0,0.7)', ...getNeonStyle(gold.rowBgColor, gold.bgColor, 0.9) }}
-    >
-      <span
-        className="text-[11px] sm:text-sm font-black uppercase"
-        style={{ letterSpacing: '0.35em', paddingLeft: '0.35em', color: gold.rowBgColor, textShadow: `0 0 8px ${hexToRgba(gold.bgColor, 0.9)}` }}
-      >
-        {SEASON_EDITION_LABEL}
-      </span>
-    </div>
-  );
-};
-
 const Header = ({ weekNumber, dateRangeText }) => {
   const ref = useRef(null);
   // Градиент заголовка собирается из акцентов тиров от TOP к STOP
   const titleGradient = `linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')})`;
+  // Пометка издания светится цветом тира MOP
+  const edition = getTier('MOP');
   return (
     <header ref={ref} className="flex flex-col items-center mb-10 text-center select-none pb-4 font-sans relative">
       <div className="absolute inset-0 z-50 opacity-0 cursor-pointer" onClick={() => exportElement(ref, 'Header')} />
       <h1 className="font-black tracking-tighter uppercase bg-clip-text text-transparent leading-[1.2] px-8" style={{ backgroundImage: titleGradient, whiteSpace: 'nowrap', WebkitBackgroundClip: 'text', backgroundClip: 'text', fontSize: 'clamp(1.5rem, 8.5vw, 5rem)' }}>FRESH PACK O'FLOW</h1>
-      <EditionBadge />
-      <p className="text-lg sm:text-2xl font-bold mt-3 text-gray-400">{dateRangeText}</p>
-      <p className="text-sm sm:text-base font-extrabold tracking-widest text-gray-600 mt-1 uppercase">WEEK {weekNumber}</p>
+      <p className="text-lg sm:text-2xl font-bold mt-2 text-gray-400">{dateRangeText}</p>
+      <p className="text-sm sm:text-base font-extrabold tracking-widest text-gray-600 mt-1 uppercase">
+        WEEK {weekNumber} <span className="mx-2 text-gray-700">/</span>
+        <span style={{ color: edition.rowBgColor, textShadow: `0 0 4px ${hexToRgba(edition.rowBgColor, 0.9)}, 0 0 12px ${hexToRgba(edition.bgColor, 0.9)}, 0 0 24px ${hexToRgba(edition.bgColor, 0.7)}` }}>{SEASON_EDITION_LABEL}</span>
+      </p>
     </header>
   );
 };
