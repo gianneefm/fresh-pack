@@ -1,5 +1,5 @@
 import React, { useMemo, useId, useRef, useState } from 'react';
-import { Star, TrendingUp, Minus, TrendingDown, XCircle, Plus, X, Edit2, Trash2, AlertTriangle, Crown, Pencil, Check, ListOrdered } from 'lucide-react';
+import { Star, TrendingUp, Minus, TrendingDown, XCircle, Plus, X, Edit2, Trash2, AlertTriangle, Crown, Pencil, Check, ListOrdered, Snowflake } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Sector } from 'recharts';
 import { toPng } from 'html-to-image';
 
@@ -1146,15 +1146,18 @@ const HEADER_DATE_SIZE = 'var(--header-date-size)';
 const EDITION_FONT_SIZE = `calc((${HEADER_TITLE_SIZE} + ${HEADER_DATE_SIZE}) / 3)`;
 
 // Бейдж «DECEMBER EDITION»: под заголовком, текст в овальной пилюле, по бокам тонкие линии, тающие к краям.
-// Цвет текста, рамки пилюли и линий — EDITION_COLOR.
+// В начале и в конце текста по одной снежинке (размер = размер шрифта метки).
+// Цвет линий — EDITION_COLOR; заливка пилюли и цвет текста заданы отдельно.
 const EditionBadge = () => (
   <div className="flex items-center gap-3 w-full max-w-4xl mt-3">
     <span className="h-px flex-1" style={{ background: `linear-gradient(to right, transparent, ${EDITION_COLOR})` }} />
     <span
-      className="inline-block font-black uppercase whitespace-nowrap rounded-full border-2 px-4 py-1 leading-none"
-      style={{ fontSize: EDITION_FONT_SIZE, letterSpacing: '0.08em', paddingLeft: 'calc(1rem + 0.08em)', color: '#000000', backgroundColor: '#99fff5' }}
+      className="inline-flex items-center gap-[0.45em] font-black uppercase whitespace-nowrap rounded-full border-2 px-4 py-1 leading-none"
+      style={{ fontSize: EDITION_FONT_SIZE, letterSpacing: '0.08em', color: '#000000', backgroundColor: '#99fff5' }}
     >
+      <Snowflake aria-hidden="true" style={{ width: '1em', height: '1em', flexShrink: 0 }} />
       {SEASON_EDITION_LABEL}
+      <Snowflake aria-hidden="true" style={{ width: '1em', height: '1em', flexShrink: 0 }} />
     </span>
     <span className="h-px flex-1" style={{ background: `linear-gradient(to left, transparent, ${EDITION_COLOR})` }} />
   </div>
