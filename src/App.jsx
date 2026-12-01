@@ -1149,17 +1149,17 @@ const EDITION_FONT_SIZE = `calc((${HEADER_TITLE_SIZE} + ${HEADER_DATE_SIZE}) / 3
 // В начале и в конце текста по одной снежинке (размер = размер шрифта метки).
 // Цвет линий — EDITION_COLOR; заливка пилюли и цвет текста заданы отдельно.
 const EditionBadge = () => (
-  <div className="flex items-center gap-3 w-full max-w-4xl mt-3">
-    <span className="h-px flex-1" style={{ background: `linear-gradient(to right, transparent, ${EDITION_COLOR})` }} />
-    <span
+  <div className="flex items-center gap-3 w-full max-w-4xl mt-3"  style={{color: '#000000'}}>
+    <span className="h-px flex-1" style={{ background: `linear-gradient(to right, transparent, ${EDITION_COLOR})`, color: '#000000'}} />
+    <span 
       className="inline-flex items-center gap-[0.45em] font-black uppercase whitespace-nowrap rounded-full border-2 px-4 py-1 leading-none"
-      style={{ fontSize: EDITION_FONT_SIZE, letterSpacing: '0.08em', color: '#000000', backgroundColor: '#99fff5' }}
+      style={{ fontSize: EDITION_FONT_SIZE, letterSpacing: '0.08em', background: 'linear-gradient(to bottom, #00afe0, #52ffee)', color: '#f0f3f4', borderColor:'#000000' }}
     >
-      <Snowflake aria-hidden="true" style={{ width: '1em', height: '1em', flexShrink: 0 }} />
+      <Snowflake aria-hidden="true" style={{ width: '1em', height: '0.5em', flexShrink: 0, color: '#f0f3f4' }} />
       {SEASON_EDITION_LABEL}
-      <Snowflake aria-hidden="true" style={{ width: '1em', height: '1em', flexShrink: 0 }} />
+      <Snowflake aria-hidden="true" style={{ width: '0.5em', height: '0.5em', flexShrink: 0 }} />
     </span>
-    <span className="h-px flex-1" style={{ background: `linear-gradient(to left, transparent, ${EDITION_COLOR})` }} />
+    <span className="h-px flex-1" style={{ background: `linear-gradient(to bottom, #29ffff, #b5fff8)` }} />
   </div>
 );
 
