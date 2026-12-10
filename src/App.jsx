@@ -5,17 +5,41 @@ import { toPng } from 'html-to-image';
 
 /** --- TIER COLORS: ЕДИНСТВЕННЫЙ ИСТОЧНИК ЦВЕТОВ ТИРОВ --- **/
 
-// Чтобы сменить цветовую схему, достаточно изменить только этот массив: все остальные места
+// Чтобы сменить цветовую схему, достаточно изменить только палитры ниже: все остальные места
 // (цвета оценок, градиент заголовка, неон, звёзды, диаграмма) берут цвета отсюда.
 // bgColor — плашка тира и гало неона; rowBgColor — светлая линия неона и расчёт цветов звёзд/диаграммы;
 // listBgColor — фон строки с карточками.
-const tierBase = [
-  { label: "TOP",  icon: Star,         bgColor: "#0b6b3a", rowBgColor: "#8fe6b4", listBgColor: "#074023", textColorClass: "text-white" },
-  { label: "POP",  icon: TrendingUp,   bgColor: "#3f8f4a", rowBgColor: "#b3e6b9", listBgColor: "#26562c", textColorClass: "text-white" },
-  { label: "MOP",  icon: Minus,        bgColor: "#d4a017", rowBgColor: "#f5dc90", listBgColor: "#7f600e", textColorClass: "text-white" },
-  { label: "FLOP", icon: TrendingDown, bgColor: "#c2571a", rowBgColor: "#f0b48f", listBgColor: "#743410", textColorClass: "text-white" },
-  { label: "STOP", icon: XCircle,      bgColor: "#b3122b", rowBgColor: "#f4929f", listBgColor: "#6b0b1a", textColorClass: "text-white" }
+
+// Палитра December season
+const SEASON_COLORS = {
+  TOP:  { bgColor: "#0b6b3a", rowBgColor: "#8fe6b4", listBgColor: "#074023" },
+  POP:  { bgColor: "#3f8f4a", rowBgColor: "#b3e6b9", listBgColor: "#26562c" },
+  MOP:  { bgColor: "#d4a017", rowBgColor: "#f5dc90", listBgColor: "#7f600e" },
+  FLOP: { bgColor: "#c2571a", rowBgColor: "#f0b48f", listBgColor: "#743410" },
+  STOP: { bgColor: "#b3122b", rowBgColor: "#f4929f", listBgColor: "#6b0b1a" },
+};
+
+// Обычная палитра (вне сезона)
+const REGULAR_COLORS = {
+  TOP:  { bgColor: "#015d52", rowBgColor: "#8ee6dc", listBgColor: "#013831" },
+  POP:  { bgColor: "#88b407", rowBgColor: "#daeea0", listBgColor: "#526c04" },
+  MOP:  { bgColor: "#ffbf00", rowBgColor: "#f9dd8b", listBgColor: "#997300" },
+  FLOP: { bgColor: "#ff9436", rowBgColor: "#f6be8e", listBgColor: "#995920" },
+  STOP: { bgColor: "#e75151", rowBgColor: "#f49494", listBgColor: "#8b3131" },
+};
+
+const TIER_META = [
+  { label: "TOP",  icon: Star,         textColorClass: "text-white" },
+  { label: "POP",  icon: TrendingUp,   textColorClass: "text-white" },
+  { label: "MOP",  icon: Minus,        textColorClass: "text-white" },
+  { label: "FLOP", icon: TrendingDown, textColorClass: "text-white" },
+  { label: "STOP", icon: XCircle,      textColorClass: "text-white" },
 ];
+
+const buildTiers = (colors) => TIER_META.map(t => ({ ...t, ...colors[t.label] }));
+
+// Активная палитра: переключается в FreshPackOFlow по номеру недели
+let tierBase = buildTiers(REGULAR_COLORS);
 
 // Временная категория для релизов без оценки (без иконки, не участвует в статистике и скачивании)
 const NOP_TIER = { label: "NOP", icon: null, bgColor: "#585855", rowBgColor: "#b0afac", textColorClass: "text-white", isNop: true };
@@ -850,16 +874,16 @@ const ReleaseItem = ({ title, artist, score, coverLink, onClick }) => {
   );
 };
 
-const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColorClass, isNop = false, releases, computedColor, emptyColor, tierRatio, onRowClick, onReleaseClick }) => {
+const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColorClass, isNop = false, neonEnabled = true, releases, computedColor, emptyColor, tierRatio, onRowClick, onReleaseClick }) => {
   const rowRef = useRef(null);
   const avg = releases.length ? releases.reduce((acc, r) => acc + (r.score ?? 0), 0) / releases.length : 0;
   // Неон: светлая линия по границе строки (rowBgColor) и гало цвета тира (bgColor); NOP светится слабее
-  const neonStyle = getNeonStyle(rowBgColor, bgColor, isNop ? 0.35 : 1);
+  const neonStyle = neonEnabled ? getNeonStyle(rowBgColor, bgColor, isNop ? 0.35 : 1) : {};
   return (
     // Отрицательный margin + padding: свечение выходит за границы строки, но не обрезается при экспорте PNG
     <section ref={rowRef} className="-mx-4 px-4 pt-4 mb-8 last:mb-0 pb-8 font-sans">
       <div classNa11me="bg-black p-0.5 rounded-3xl"> 
-        <div className={`flex flex-col sm:flex-row rounded-2xl overflow-hidden border-2 relative group/row transition-all`} style={{ background: `${listBgColor ?? rowBgColor}`, ...neonStyle }}>
+        <div className={`flex flex-col sm:flex-row rounded-2xl overflow-hidden ${neonEnabled ? 'border-2' : 'border border-white/10 shadow-md'} relative group/row transition-all`} style={{ background: `${listBgColor ?? rowBgColor}`, ...neonStyle }}>
           <div className={`flex flex-col items-center justify-center py-6 sm:py-0 sm:w-28 md:w-32 flex-shrink-0 gap-1 ${textColorClass} shadow-xl ${isNop ? '' : 'cursor-pointer hover:brightness-110'}`} 
                onClick={isNop ? undefined : () => exportElement(rowRef, `Tier-${label}`)} style={{ background: `${bgColor}` }}>
             {Icon && <Icon className="size-6 sm:size-7 opacity-90" />}
@@ -885,7 +909,7 @@ const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColo
         </div>
       </div>
       {!isNop && (
-        <RankFooter avgScore={avg} isNAState={!releases.length} tierRatio={tierRatio} tierLabel={label} computedColor={computedColor} emptyColor={emptyColor}
+        <RankFooter neonEnabled={neonEnabled} avgScore={avg} isNAState={!releases.length} tierRatio={tierRatio} tierLabel={label} computedColor={computedColor} emptyColor={emptyColor}
                     labelText={<div className="flex flex-col items-start uppercase font-black tracking-widest text-sm leading-tight"><span style={{ color: computedColor }}>{label}</span><span className="text-gray-400">RATIO</span></div>} />
       )}
     </section>
@@ -928,12 +952,12 @@ const GradientStar = ({ percentage, score, sizeClass = 'size-7', isNA = false, c
   );
 };
 
-const RankFooter = ({ avgScore, isNAState, tierRatio, tierLabel, labelText, computedColor, emptyColor }) => {
+const RankFooter = ({ avgScore, isNAState, tierRatio, tierLabel, labelText, computedColor, emptyColor, neonEnabled = true }) => {
   const footerStarPercentage = isNAState ? 100 : tierRatio * 100;
   // Неоновая рамка футера тира: цвет считается из ratio тира, свечение мягче, чем у строки
-  const neonStyle = getNeonStyle(computedColor, computedColor, 0.6);
+  const neonStyle = neonEnabled ? getNeonStyle(computedColor, computedColor, 0.6) : undefined;
   return (
-    <div className="flex flex-row items-center justify-center p-4 select-none bg-black rounded-2xl border backdrop-blur-md mt-4 gap-8 text-center font-sans" style={neonStyle}>
+    <div className="flex flex-row items-center justify-center p-4 select-none bg-black rounded-2xl border border-white/10 backdrop-blur-md mt-4 gap-8 text-center font-sans" style={neonStyle}>
       <div className="flex-shrink-0 font-bold">{labelText}</div>
       <div className="flex flex-col items-center gap-1">
         <GradientStar percentage={footerStarPercentage} score={avgScore} sizeClass="size-10 sm:size-12" isNA={false} starColor={computedColor} emptyColor={emptyColor}/>
@@ -1145,6 +1169,11 @@ const HEADER_TITLE_SIZE = 'clamp(1.5rem, 8.5vw, 5rem)';
 const HEADER_DATE_SIZE = 'var(--header-date-size)';
 const EDITION_FONT_SIZE = `calc((${HEADER_TITLE_SIZE} + ${HEADER_DATE_SIZE}) / 3)`;
 
+// Сезон оформления: метка, сезонная палитра и неоновое свечение тиров действуют только с SEASON_START_WEEK по SEASON_END_WEEK включительно
+const SEASON_START_WEEK = 49;
+const SEASON_END_WEEK = 51;
+const isSeasonWeek = (week) => week >= SEASON_START_WEEK && week <= SEASON_END_WEEK;
+
 // Бейдж «DECEMBER EDITION»: под заголовком, текст в овальной пилюле, по бокам тонкие линии, тающие к краям.
 // В начале и в конце текста по одной снежинке (размер = размер шрифта метки).
 // Цвет линий — EDITION_COLOR; заливка пилюли и цвет текста заданы отдельно.
@@ -1163,17 +1192,80 @@ const EditionBadge = () => (
   </div>
 );
 
-const Header = ({ weekNumber, dateRangeText }) => {
+const WEEK_TEXT_CLASS = 'text-sm sm:text-base font-extrabold tracking-widest uppercase';
+
+const Header = ({ weekNumber, dateRangeText, showSeasonBadge = true, onWeekChange }) => {
   const ref = useRef(null);
+  const [isEditingWeek, setIsEditingWeek] = useState(false);
+  const [draftWeek, setDraftWeek] = useState('');
+  const [weekError, setWeekError] = useState(false);
+
   // Градиент заголовка собирается из акцентов тиров от TOP к STOP
   const titleGradient = `linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')})`;
+
+  const startWeekEdit = () => {
+    setDraftWeek(String(weekNumber));
+    setWeekError(false);
+    setIsEditingWeek(true);
+  };
+
+  const cancelWeekEdit = () => {
+    setIsEditingWeek(false);
+    setWeekError(false);
+  };
+
+  // Зелёная галочка: сохраняет номер недели (1–53), даты перестраиваются в родителе
+  const confirmWeekEdit = () => {
+    const n = Number(draftWeek);
+    if (!isValidWeekNumber(n)) {
+      setWeekError(true);
+      return;
+    }
+    onWeekChange?.(n);
+    setIsEditingWeek(false);
+    setWeekError(false);
+  };
+
   return (
-    <header ref={ref} className="flex flex-col items-center mb-10 text-center select-none pb-4 font-sans relative">
-      <div className="absolute inset-0 z-50 opacity-0 cursor-pointer" onClick={() => exportElement(ref, 'Header')} />
+    <header className="flex flex-col items-center mb-10 text-center select-none pb-4 font-sans relative" ref={ref}>
+      {/* Клик по любому месту шапки экспортирует её целиком (во время редактирования номера недели экспорт отключён) */}
+      <div className="absolute inset-0 z-50 opacity-0 cursor-pointer" onClick={() => { if (!isEditingWeek) exportElement(ref, 'Header'); }} />
       <h1 className="font-black tracking-tighter uppercase bg-clip-text text-transparent leading-[1.2] px-8" style={{ backgroundImage: titleGradient, whiteSpace: 'nowrap', WebkitBackgroundClip: 'text', backgroundClip: 'text', fontSize: HEADER_TITLE_SIZE }}>FRESH PACK O'FLOW</h1>
-      <EditionBadge />
+      {showSeasonBadge && <EditionBadge />}
       <p className="font-bold mt-3 text-gray-400" style={{ fontSize: HEADER_DATE_SIZE }}>{dateRangeText}</p>
-      <p className="text-sm sm:text-base font-extrabold tracking-widest text-gray-600 mt-1 uppercase">WEEK {weekNumber}</p>
+
+      {/* Номер недели лежит выше слоя экспорта (z-[60]), поэтому клик по нему не экспортирует шапку */}
+      <div className="relative z-[60] mt-1 flex items-center justify-center gap-2">
+        {isEditingWeek ? (
+          <>
+            <span className={`${WEEK_TEXT_CLASS} text-gray-600`}>WEEK</span>
+            <input
+              type="number"
+              min="1"
+              max="53"
+              step="1"
+              autoFocus
+              value={draftWeek}
+              onChange={e => { setDraftWeek(e.target.value); setWeekError(false); }}
+              onKeyDown={e => {
+                if (e.key === 'Enter') { e.preventDefault(); confirmWeekEdit(); }
+                if (e.key === 'Escape') cancelWeekEdit();
+              }}
+              className={`${WEEK_TEXT_CLASS} w-14 bg-transparent text-center text-gray-300 border-b-2 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${weekError ? 'border-red-500' : 'border-gray-600'}`}
+            />
+            <button
+              type="button"
+              onClick={confirmWeekEdit}
+              aria-label="Confirm week number"
+              className="p-1 rounded-full text-emerald-400 hover:bg-emerald-500/10 transition-all"
+            >
+              <Check size={18} />
+            </button>
+          </>
+        ) : (
+          <p onClick={startWeekEdit} className={`${WEEK_TEXT_CLASS} text-gray-600 hover:text-gray-400 cursor-text transition-colors`}>WEEK {weekNumber}</p>
+        )}
+      </div>
     </header>
   );
 };
@@ -1188,6 +1280,10 @@ const FreshPackOFlow = () => {
   const [releases, setReleases] = useState(initialSession.releases);
   const [weekNumber, setWeekNumber] = useState(initialSession.weekNumber);
   const [weekYear, setWeekYear] = useState(initialSession.weekYear);
+
+  // Палитра выбирается до расчётов и отрисовки дочерних компонентов
+  const isSeason = isSeasonWeek(weekNumber);
+  tierBase = buildTiers(isSeason ? SEASON_COLORS : REGULAR_COLORS);
   
   // States for Modals
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -1266,7 +1362,7 @@ const FreshPackOFlow = () => {
       scoredCount: scored.length,
       tierStats
     };
-  }, [releases]);
+  }, [releases, isSeason]);
 
   const handleSave = (data) => {
     if (isEditing) {
@@ -1415,7 +1511,7 @@ const FreshPackOFlow = () => {
     <div className="min-h-screen bg-black text-white p-4 sm:p-8 font-sans">
       <style>{FONT_CSS}</style>
       <div className="max-w-5xl mx-auto">
-        <Header {...weekInfo} />
+        <Header {...weekInfo} showSeasonBadge={isSeason} onWeekChange={setWeekNumber} />
 
         {/* CONTROLS BAR */}
         <div className="mb-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
@@ -1458,6 +1554,7 @@ const FreshPackOFlow = () => {
               tierRatio={metrics.ratios[t.label]}
               computedColor={metrics.colors[t.label]}
               emptyColor={metrics.emptyColors[t.label]}
+              neonEnabled={isSeason}
               onRowClick={() => {
                 setIsEditing(false);
                 setSelectedRelease(null);
