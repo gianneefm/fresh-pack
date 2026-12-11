@@ -21,7 +21,7 @@ const SEASON_COLORS = {
 
 // Обычная палитра (вне сезона)
 const REGULAR_COLORS = {
-  TOP:  { bgColor: "#015d52", rowBgColor: "#8ee6dc", listBgColor: "#013831" },
+  TOP:  { bgColor: "#0d634b", rowBgColor: "#8ee6ce", listBgColor: "#083b2d" },
   POP:  { bgColor: "#88b407", rowBgColor: "#daeea0", listBgColor: "#526c04" },
   MOP:  { bgColor: "#ffbf00", rowBgColor: "#f9dd8b", listBgColor: "#997300" },
   FLOP: { bgColor: "#ff9436", rowBgColor: "#f6be8e", listBgColor: "#995920" },
@@ -162,13 +162,17 @@ const getWeekDates = (date) => {
 };
 
 const formatWeekDateRange = (startDate, endDate) => {
-  const options = { month: 'short' };
-  const startMonth = startDate.toLocaleDateString('en-US', { ...options, month: 'short' });
-  const endMonth = endDate.toLocaleDateString('en-US', { ...options, month: 'short' });
-  const year = endDate.getFullYear();
-  return startDate.getMonth() === endDate.getMonth() 
-    ? `${startMonth} ${startDate.getDate()} – ${endDate.getDate()}, ${year}`
-    : `${startMonth} ${startDate.getDate()} – ${endMonth} ${endDate.getDate()}, ${year}`;
+  const startMonth = startDate.toLocaleDateString('en-US', { month: 'short' });
+  const endMonth = endDate.toLocaleDateString('en-US', { month: 'short' });
+  const startYear = startDate.getFullYear();
+  const endYear = endDate.getFullYear();
+  // Неделя пересекает границу года: указываем оба года
+  if (startYear !== endYear) {
+    return `${startMonth} ${startDate.getDate()}, ${startYear} – ${endMonth} ${endDate.getDate()}, ${endYear}`;
+  }
+  return startDate.getMonth() === endDate.getMonth()
+    ? `${startMonth} ${startDate.getDate()} – ${endDate.getDate()}, ${endYear}`
+    : `${startMonth} ${startDate.getDate()} – ${endMonth} ${endDate.getDate()}, ${endYear}`;
 };
 
 
@@ -1194,36 +1198,54 @@ const EditionBadge = () => (
 
 const WEEK_TEXT_CLASS = 'text-sm sm:text-base font-extrabold tracking-widest uppercase';
 
-const Header = ({ weekNumber, dateRangeText, showSeasonBadge = true, onWeekChange }) => {
+const WEEK_INPUT_CLASS = `${WEEK_TEXT_CLASS} bg-transparent text-center text-gray-300 border-b-2 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`;
+
+const Header = ({ weekNumber, weekYear, dateRangeText, showSeasonBadge = true, onWeekChange }) => {
   const ref = useRef(null);
   const [isEditingWeek, setIsEditingWeek] = useState(false);
   const [draftWeek, setDraftWeek] = useState('');
+  const [draftYear, setDraftYear] = useState('');
   const [weekError, setWeekError] = useState(false);
+  const [yearError, setYearError] = useState(false);
 
   // Градиент заголовка собирается из акцентов тиров от TOP к STOP
   const titleGradient = `linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')})`;
 
   const startWeekEdit = () => {
     setDraftWeek(String(weekNumber));
+    setDraftYear(String(weekYear));
     setWeekError(false);
+    setYearError(false);
     setIsEditingWeek(true);
   };
 
   const cancelWeekEdit = () => {
     setIsEditingWeek(false);
     setWeekError(false);
+    setYearError(false);
   };
 
-  // Зелёная галочка: сохраняет номер недели (1–53), даты перестраиваются в родителе
+  // Зелёная галочка: сохраняет номер недели (1–53) и год, даты перестраиваются в родителе.
+  // Год показывается только во время редактирования, в строке с номером недели его нет.
   const confirmWeekEdit = () => {
-    const n = Number(draftWeek);
-    if (!isValidWeekNumber(n)) {
-      setWeekError(true);
+    const w = Number(draftWeek);
+    const y = Number(draftYear);
+    const weekOk = isValidWeekNumber(w);
+    const yearOk = isValidWeekYear(y);
+    if (!weekOk || !yearOk) {
+      setWeekError(!weekOk);
+      setYearError(!yearOk);
       return;
     }
-    onWeekChange?.(n);
+    onWeekChange?.(w, y);
     setIsEditingWeek(false);
     setWeekError(false);
+    setYearError(false);
+  };
+
+  const handleEditKeyDown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); confirmWeekEdit(); }
+    if (e.key === 'Escape') cancelWeekEdit();
   };
 
   return (
@@ -1245,18 +1267,27 @@ const Header = ({ weekNumber, dateRangeText, showSeasonBadge = true, onWeekChang
               max="53"
               step="1"
               autoFocus
+              aria-label="Week number"
               value={draftWeek}
               onChange={e => { setDraftWeek(e.target.value); setWeekError(false); }}
-              onKeyDown={e => {
-                if (e.key === 'Enter') { e.preventDefault(); confirmWeekEdit(); }
-                if (e.key === 'Escape') cancelWeekEdit();
-              }}
-              className={`${WEEK_TEXT_CLASS} w-14 bg-transparent text-center text-gray-300 border-b-2 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${weekError ? 'border-red-500' : 'border-gray-600'}`}
+              onKeyDown={handleEditKeyDown}
+              className={`${WEEK_INPUT_CLASS} w-14 ${weekError ? 'border-red-500' : 'border-gray-600'}`}
+            />
+            <input
+              type="number"
+              min="2000"
+              max="2100"
+              step="1"
+              aria-label="Year"
+              value={draftYear}
+              onChange={e => { setDraftYear(e.target.value); setYearError(false); }}
+              onKeyDown={handleEditKeyDown}
+              className={`${WEEK_INPUT_CLASS} w-20 ${yearError ? 'border-red-500' : 'border-gray-600'}`}
             />
             <button
               type="button"
               onClick={confirmWeekEdit}
-              aria-label="Confirm week number"
+              aria-label="Confirm week number and year"
               className="p-1 rounded-full text-emerald-400 hover:bg-emerald-500/10 transition-all"
             >
               <Check size={18} />
@@ -1304,6 +1335,7 @@ const FreshPackOFlow = () => {
     const { startDate, endDate } = getDatesFromWeekNumber(weekNumber, weekYear);
     return {
       weekNumber,
+      weekYear,
       dateRangeText: formatWeekDateRange(startDate, endDate),
     };
   }, [weekNumber, weekYear]);
@@ -1507,11 +1539,17 @@ const FreshPackOFlow = () => {
     setIsEditing(false);
   };
 
+  // Сохранение номера недели и года из шапки; даты пересчитываются через weekInfo
+  const handleWeekChange = (week, year) => {
+    setWeekNumber(week);
+    setWeekYear(year);
+  };
+
   return (
     <div className="min-h-screen bg-black text-white p-4 sm:p-8 font-sans">
       <style>{FONT_CSS}</style>
       <div className="max-w-5xl mx-auto">
-        <Header {...weekInfo} showSeasonBadge={isSeason} onWeekChange={setWeekNumber} />
+        <Header {...weekInfo} showSeasonBadge={isSeason} onWeekChange={handleWeekChange} />
 
         {/* CONTROLS BAR */}
         <div className="mb-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
