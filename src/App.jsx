@@ -1175,7 +1175,7 @@ const EDITION_FONT_SIZE = `calc((${HEADER_TITLE_SIZE} + ${HEADER_DATE_SIZE}) / 3
 
 // Сезон оформления: метка, сезонная палитра и неоновое свечение тиров действуют только с SEASON_START_WEEK по SEASON_END_WEEK включительно
 const SEASON_START_WEEK = 49;
-const SEASON_END_WEEK = 51;
+const SEASON_END_WEEK = 52;
 const isSeasonWeek = (week) => week >= SEASON_START_WEEK && week <= SEASON_END_WEEK;
 
 // Бейдж «DECEMBER EDITION»: под заголовком, текст в овальной пилюле, по бокам тонкие линии, тающие к краям.
