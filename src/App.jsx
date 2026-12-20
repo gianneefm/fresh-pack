@@ -506,9 +506,9 @@ const getTierSize = (label) => {
 };
 
 // Доля размера тира, начиная с которой оценка считается "заметно сдвинутой" от середины
-const VIBE_THRESHOLD_RATIO = 0.3;
+const VIBE_THRESHOLD_RATIO = 0.05;
 
-// Пороги по тирам в баллах (отклонение от середины тира): POP 0.225, MOP 0.375, FLOP 0.45.
+// Пороги по тирам в баллах (отклонение от середины тира): POP 0.0375, MOP 0.0625, FLOP 0.075.
 // TOP и STOP порог не используют (крайние тиры).
 const VIBE_BLEND_THRESHOLDS = {
   POP:  getTierSize('POP')  * VIBE_THRESHOLD_RATIO,
