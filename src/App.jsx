@@ -1332,6 +1332,11 @@ const getVibeCaption = (label, stat) => {
   return blend ? [blend] : base;
 };
 
+// Размер шрифта основной подписи VIBE OF THE WEEK: масштабируется от ширины экрана
+// (на телефоне крупно, но самые длинные подписи не уходят дальше 3 строк),
+// верхняя граница 1.875rem = text-3xl для широких экранов
+const VIBE_CAPTION_FONT_SIZE = 'clamp(1rem, 5.4vw, 1.875rem)';
+
 // Главный футер получает цвета тиров (computedColor из футеров тиров) через
 // pieData (диаграмма), tierStats (градиент звезды, числа и названия ранга)
 // и dominantColor (звезда/число/название при одном доминирующем тире,
@@ -1478,8 +1483,14 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
                 return (
                   <span
                     key={idx}
-                    className={`font-black uppercase break-words ${isSubtext ? '' : 'text-[clamp(1.3125rem,7vw,3.28rem)]` sm:text-3xl'}`}
-                    style={{ color: captionColor, letterSpacing: CAPTION_LETTER_SPACING, fontSize: isSubtext ? '0.75rem' : undefined, marginTop: isSubtext ? '0.25rem' : undefined }}
+                    className="font-black uppercase break-words"
+                    style={{
+                      color: captionColor,
+                      letterSpacing: CAPTION_LETTER_SPACING,
+                      fontSize: isSubtext ? '0.75rem' : VIBE_CAPTION_FONT_SIZE,
+                      marginTop: isSubtext ? '0.25rem' : undefined,
+                      textWrap: 'balance',
+                    }}
                   >{line}</span>
                 );
               })}
