@@ -445,7 +445,7 @@ const TIER_FOOTER_FULL_COUNT = 10;
 // 3) интервал делится на 5 равных промежутков, берётся середина каждого;
 //    самый заполненный тир получает максимальную насыщенность, самый пустой - минимальную.
 // ЯРКОСТЬ: по заполненности (slots / 10) между rowBgColor и bgColor тира.
-// ОТТЕНОК: для POP, MOP, FLOP - единая схема интерполяции по МАКСИМАЛЬНОМУ score релизов тира
+// ОТТЕНОК: для POP, MOP, FLOP - единая схема интерполяции по СРЕДНЕМУ score релизов тира
 // (см. getFooterHueColor); для TOP и STOP (крайние тиры) - чистый оттенок тира.
 const getTierFooterSaturationRange = (tiers) => {
   const average = (colors) => colors.reduce((acc, c) => acc + hexToHsl(c).s, 0) / colors.length;
@@ -486,15 +486,16 @@ const CARD_COLOR_ORDER = ['STOP', 'FLOP', 'MOP', 'POP', 'TOP'];
 // и блок Week Rank), цвет подписи MAIN VIBE, цвет оценки в окне Scores.
 // - цвет тира: для TOP - чистый bgColor, для остальных - середина между bgColor и rowBgColor;
 // - TOP и STOP - крайние тиры: у них интерполяции в футерах нет вообще (чистый оттенок тира);
-//   у оценок релизов TOP всегда чистый bgColor;
-// - для футеров и подписей в качестве балла берётся максимальная оценка релизов тира;
+//   у оценок релизов TOP всегда чистый bgColor, STOP - чистый цвет тира;
+// - для футеров и подписей (POP, MOP, FLOP) в качестве балла берётся СРЕДНЯЯ оценка релизов тира;
 // - середина диапазона тира - точка отсчёта отклонения;
 // - у каждого тира свой порог (VIBE_BLEND_THRESHOLDS, в баллах), пропорциональный размеру тира:
 //   пока абсолютное отклонение балла от середины тира не больше порога, интерполяции нет
 //   (чистый цвет тира), и подпись в блоке MAIN VIBE базовая;
-// - за порогом вес соседнего тира плавно растёт с нуля (на границе порога) до значения
-//   (1 - score / 5) на краю тира; балл выше середины смешивается со СЛЕДУЮЩИМ тиром,
-//   ниже середины - с ПРЕДЫДУЩИМ. Подпись меняется там же, где начинается сдвиг цвета;
+// - за порогом вес соседнего тира плавно растёт с нуля (на границе порога) до 0.5 на краю тира
+//   (на границе двух тиров смесь ровно 50/50, цвет меняется непрерывно); балл выше середины
+//   смешивается со СЛЕДУЮЩИМ тиром, ниже середины - с ПРЕДЫДУЩИМ. Подпись меняется там же,
+//   где начинается сдвиг цвета;
 // - если соседнего тира нет, цвет чистый.
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -515,6 +516,10 @@ const VIBE_BLEND_THRESHOLDS = {
   FLOP: getTierSize('FLOP') * VIBE_THRESHOLD_RATIO,
 };
 
+// Максимальный вес соседнего тира (на самом краю тира): ровно половина,
+// чтобы на границе двух тиров цвета совпадали
+const MAX_NEIGHBOR_WEIGHT = 0.5;
+
 // Середина диапазона тира
 const getTierAverage = (label) => {
   const [min, max] = tierScoreRanges[label];
@@ -529,14 +534,14 @@ const getTierColor = (label) => {
   return label === 'TOP' ? tier.bgColor : getTierAccent(tier);
 };
 
-// Вес соседнего тира: 0 внутри порога, затем плавно растёт до значения (1 - score/5) на краю тира
+// Вес соседнего тира: 0 внутри порога, затем плавно растёт до MAX_NEIGHBOR_WEIGHT (0.5) на краю тира
 const getNeighborWeight = (label, value) => {
   const half = getTierSize(label) / 2;
   const threshold = VIBE_BLEND_THRESHOLDS[label] ?? 0;
   const deviation = getTierDeviation(label, value);
   if (deviation <= threshold || half <= threshold) return 0;
   const ramp = clamp((deviation - threshold) / (half - threshold), 0, 1);
-  return (1 - value / 5) * ramp;
+  return MAX_NEIGHBOR_WEIGHT * ramp;
 };
 
 // Смесь цветов тиров (без поправки насыщенности)
@@ -545,8 +550,8 @@ const getRatingBlendColor = (score) => {
   const label = getRankLabel(value, false);
   const current = getTierColor(label);
 
-  // TOP: интерполяция не применяется, какой бы ни была оценка
-  if (label === 'TOP') return current;
+  // TOP и STOP - крайние тиры: интерполяция не применяется, какой бы ни была оценка
+  if (label === 'TOP' || label === 'STOP') return current;
 
   const weight = getNeighborWeight(label, value);
   if (weight === 0) return current;
@@ -559,13 +564,13 @@ const getRatingBlendColor = (score) => {
   return interpolateColor(current, getTierColor(CARD_COLOR_ORDER[neighborIndex]), weight);
 };
 
-// Оттенок футера тира по максимальному баллу его релизов.
+// Оттенок футера тира по СРЕДНЕМУ баллу его релизов.
 // TOP и STOP - крайние тиры: чистый оттенок тира, без интерполяции.
-const getFooterHueColor = (label, maxScore) => {
+const getFooterHueColor = (label, avgScore) => {
   const tier = tierBase.find(t => t.label === label);
-  if (maxScore === null || maxScore === undefined) return tier.bgColor;
+  if (avgScore === null || avgScore === undefined) return tier.bgColor;
   if (label === 'TOP' || label === 'STOP') return getTierColor(label);
-  return getRatingBlendColor(maxScore);
+  return getRatingBlendColor(avgScore);
 };
 
 // Максимальная из доступных насыщенность.
@@ -1287,9 +1292,10 @@ const getLabelColor = (hex) => {
 //   до 0.5       -> ARRGH!...
 //   0.5 и выше   -> AIN'T HOPELESS YET
 //
-// Остальные тиры (POP, MOP, FLOP): если МАКСИМАЛЬНЫЙ балл релизов тира отклоняется от середины
+// Остальные тиры (POP, MOP, FLOP): если СРЕДНИЙ балл релизов тира отклоняется от середины
 // диапазона больше порога своего тира (VIBE_BLEND_THRESHOLDS), базовая подпись полностью заменяется
-// фразой комбинации с соседним тиром в сторону сдвига. Цвет начинает сдвигаться с того же места.
+// фразой комбинации с соседним тиром в сторону сдвига. Цвет начинает сдвигаться с того же места
+// (цвет подписи = цвет доминирующего тира, оттенок которого считается по тому же среднему баллу).
 const VIBE_BASE = {
   POP:  ['CERTIFIED FRESH'],
   MOP:  ['NGNT', '(NOT GREAT, NOT TERRIBLE)'],
@@ -1309,6 +1315,7 @@ const VIBE_STOP_ARRGH_MAX = 0.5;
 const getVibeCaption = (label, stat) => {
   const minScore = stat?.minScore ?? null;
   const maxScore = stat?.maxScore ?? null;
+  const avgScore = stat?.avgScore ?? null;
 
   if (label === 'TOP') {
     if (maxScore !== null && isPerfectScore(maxScore)) return ['REPLAY BUTTON: "I NEED A REPAIR"'];
@@ -1324,11 +1331,11 @@ const getVibeCaption = (label, stat) => {
 
   const base = VIBE_BASE[label];
   if (!base) return ['READY FOR RUSH…'];
-  if (maxScore === null) return base;
+  if (avgScore === null) return base;
 
-  if (getTierDeviation(label, maxScore) <= (VIBE_BLEND_THRESHOLDS[label] ?? 0)) return base;
+  if (getTierDeviation(label, avgScore) <= (VIBE_BLEND_THRESHOLDS[label] ?? 0)) return base;
 
-  const blend = VIBE_BLEND[label]?.[maxScore > getTierAverage(label) ? 'up' : 'down'];
+  const blend = VIBE_BLEND[label]?.[avgScore > getTierAverage(label) ? 'up' : 'down'];
   return blend ? [blend] : base;
 };
 
@@ -1446,10 +1453,11 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
     );
   };
 
-  // Подпись зависит от доминирующего тира и его статистики (минимальный и максимальный балл)
+  // Подпись зависит от доминирующего тира и его статистики (минимальный, максимальный и средний балл)
   const captionLines = isNAState ? ['READY FOR RUSH…'] : getVibeCaption(dominantLabel, dominantStat);
 
   // Цвет подписи совпадает с цветом доминирующей доли диаграммы
+  // (оттенок которой для POP/MOP/FLOP считается по тому же среднему баллу, что и текст подписи)
   const captionColor = dominantColor;
 
   return (
@@ -1737,13 +1745,15 @@ const FreshPackOFlow = () => {
         0
       );
 
-      // Крайние оценки в тире: максимум - для оттенка футера и подписей MAIN VIBE,
-      // минимум - для подписи STOP
+      // Крайние оценки в тире: максимум - для подписи TOP, минимум - для подписи STOP;
+      // средняя оценка - для оттенка футера и подписи MAIN VIBE у POP, MOP, FLOP
       const minScore = count ? Math.min(...rels.map(r => r.score)) : null;
       const maxScore = count ? Math.max(...rels.map(r => r.score)) : null;
+      const avgScore = count ? rels.reduce((acc, r) => acc + r.score, 0) / count : null;
 
-      // Оттенок: единая схема интерполяции по максимальному score релизов тира
-      const hueColor = getFooterHueColor(t.label, maxScore);
+      // Оттенок: единая схема интерполяции по СРЕДНЕМУ score релизов тира
+      // (для TOP и STOP - чистый оттенок тира)
+      const hueColor = getFooterHueColor(t.label, avgScore);
 
       return {
         label: t.label,
@@ -1752,6 +1762,7 @@ const FreshPackOFlow = () => {
         slots,
         minScore,
         maxScore,
+        avgScore,
         hueColor,
         rowBgColor: t.rowBgColor,
         headerBgColor: t.bgColor,
