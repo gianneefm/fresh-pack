@@ -57,6 +57,14 @@ const META_TYPE_OPACITY = 0.6;
 const META_LETTER_SPACING = '0.04em';
 const CAPTION_LETTER_SPACING = '0.04em';
 
+// Заглушка обложки (data URI). Прежний via.placeholder.com перестал работать.
+const PLACEHOLDER_COVER = `data:image/svg+xml;utf8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">' +
+  '<rect width="300" height="300" fill="#2a2a2a"/>' +
+  '<text x="150" y="150" fill="#6b7280" font-family="Arial, sans-serif" font-size="22" font-weight="700" text-anchor="middle" dominant-baseline="central">NO IMAGE</text>' +
+  '</svg>'
+)}`;
+
 const getMetaTextStyle = (weight) => ({
   fontFamily: APP_FONT_FAMILY,
   fontWeight: weight,
@@ -159,17 +167,6 @@ const getWeekNumber = (date) => {
   return Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
 };
 
-const getWeekDates = (date) => {
-  const d = new Date(date);
-  const dayOfWeek = d.getDay();
-  const diff = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const startDate = new Date(d);
-  startDate.setDate(d.getDate() + diff);
-  const endDate = new Date(startDate);
-  endDate.setDate(startDate.getDate() + 6);
-  return { startDate, endDate };
-};
-
 const formatWeekDateRange = (startDate, endDate) => {
   const startMonth = startDate.toLocaleDateString('en-US', { month: 'short' });
   const endMonth = endDate.toLocaleDateString('en-US', { month: 'short' });
@@ -182,7 +179,6 @@ const formatWeekDateRange = (startDate, endDate) => {
     ? `${startMonth} ${startDate.getDate()} – ${endDate.getDate()}, ${endYear}`
     : `${startMonth} ${startDate.getDate()} – ${endMonth} ${endDate.getDate()}, ${endYear}`;
 };
-
 
 const hexToRgb = (hex) => {
   const normalized = hex.replace('#', '');
@@ -215,6 +211,13 @@ const getWeekYear = (date) => {
   d.setUTCDate(d.getUTCDate() + 4 - dayNum);
   return d.getUTCFullYear();
 };
+
+// Число ISO-недель в году (52 или 53): 28 декабря всегда попадает в последнюю неделю года
+const getWeeksInYear = (year) => getWeekNumber(new Date(year, 11, 28));
+
+// Неделя допустима, только если она существует в данном ISO-году
+const isValidWeek = (week, year) =>
+  isValidWeekNumber(week) && isValidWeekYear(year) && week <= getWeeksInYear(year);
 
 const getDatesFromWeekNumber = (weekNumber, year) => {
   const jan4 = new Date(Date.UTC(year, 0, 4));
@@ -262,6 +265,11 @@ const computeScore = (ratings) => {
   if (!Array.isArray(ratings) || ratings.length === 0) return null;
   const mean = ratings.reduce((acc, v) => acc + v, 0) / ratings.length;
   return Math.max(0, Math.min(5, mean / 200));
+};
+
+const formatScore = (score) => {
+  const s3 = score.toFixed(3);
+  return s3.endsWith('0') ? score.toFixed(2) : s3;
 };
 
 const normalizeRelease = (item) => {
@@ -319,7 +327,8 @@ const downloadJsonFile = (data, fileName) => {
   link.download = `${fileName}.json`;
   link.click();
 
-  URL.revokeObjectURL(url);
+  // Отзываем URL с задержкой: немедленный revoke может оборвать скачивание в некоторых браузерах
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 const SESSION_ID_KEY = 'fresh_pack_session_id';
@@ -350,6 +359,8 @@ const openDb = () => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
+    // Если открытие провалилось, даём возможность повторить попытку
+    dbPromise.catch(() => { dbPromise = null; });
   }
   return dbPromise;
 };
@@ -384,11 +395,10 @@ const pruneOldSessions = async (currentId) => {
   request.onsuccess = () => {
     const cursor = request.result;
     if (!cursor) return;
-    if (cursor.key !== currentId && Date.now() - cursor.value.updatedAt > STALE_SESSION_MS) cursor.delete();
+    if (cursor.key !== currentId && Date.now() - (cursor.value?.updatedAt ?? 0) > STALE_SESSION_MS) cursor.delete();
     cursor.continue();
   };
 };
-
 
 const hexToHsl = (hex) => {
   const { r, g, b } = hexToRgb(hex);
@@ -421,7 +431,7 @@ const hslToHex = (h, s, l) => {
   else if (h < 240) [r1, g1, b1] = [0, x, c];
   else if (h < 300) [r1, g1, b1] = [x, 0, c];
   else [r1, g1, b1] = [c, 0, x];
-  const toHex = (v) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+  const toHex = (v) => Math.max(0, Math.min(255, Math.round((v + m) * 255))).toString(16).padStart(2, '0');
   return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`;
 };
 
@@ -433,11 +443,10 @@ const TIER_FOOTER_FULL_COUNT = 10;
 // 2) нижний предел = средняя насыщенность по listBgColor всех тиров,
 //    верхний предел = средняя насыщенность по bgColor всех тиров;
 // 3) интервал делится на 5 равных промежутков, берётся середина каждого;
-//    самый заполненный тир получает максимальную насыщенность, самый пустой - минимальную,
-//    остальные - промежуточные значения по рангу.
-// ЯРКОСТЬ определяется как раньше: по заполненности (slots / 10) между rowBgColor и bgColor тира.
+//    самый заполненный тир получает максимальную насыщенность, самый пустой - минимальную.
+// ЯРКОСТЬ: по заполненности (slots / 10) между rowBgColor и bgColor тира.
 // ОТТЕНОК: для POP, MOP, FLOP - единая схема интерполяции по МАКСИМАЛЬНОМУ score релизов тира
-// (плавный переход за порогом своего тира, см. getFooterHueColor); для TOP и STOP (крайние тиры) - чистый оттенок тира.
+// (см. getFooterHueColor); для TOP и STOP (крайние тиры) - чистый оттенок тира.
 const getTierFooterSaturationRange = (tiers) => {
   const average = (colors) => colors.reduce((acc, c) => acc + hexToHsl(c).s, 0) / colors.length;
   return {
@@ -498,9 +507,8 @@ const getTierSize = (label) => {
 // Доля размера тира, начиная с которой оценка считается "заметно сдвинутой" от середины
 const VIBE_THRESHOLD_RATIO = 0.3;
 
-// Пороги по тирам в баллах (отклонение от середины тира).
-// Получены как размер тира * VIBE_THRESHOLD_RATIO: POP 0.225, MOP 0.375, FLOP 0.45.
-// Значения можно задать вручную. TOP и STOP порог не используют (крайние тиры).
+// Пороги по тирам в баллах (отклонение от середины тира): POP 0.225, MOP 0.375, FLOP 0.45.
+// TOP и STOP порог не используют (крайние тиры).
 const VIBE_BLEND_THRESHOLDS = {
   POP:  getTierSize('POP')  * VIBE_THRESHOLD_RATIO,
   MOP:  getTierSize('MOP')  * VIBE_THRESHOLD_RATIO,
@@ -553,7 +561,6 @@ const getRatingBlendColor = (score) => {
 
 // Оттенок футера тира по максимальному баллу его релизов.
 // TOP и STOP - крайние тиры: чистый оттенок тира, без интерполяции.
-// Остальные тиры: единая схема интерполяции с порогом своего тира.
 const getFooterHueColor = (label, maxScore) => {
   const tier = tierBase.find(t => t.label === label);
   if (maxScore === null || maxScore === undefined) return tier.bgColor;
@@ -562,8 +569,6 @@ const getFooterHueColor = (label, maxScore) => {
 };
 
 // Максимальная из доступных насыщенность.
-// Пределы: средняя насыщенность по listBgColor (низ) и по bgColor (верх) всех тиров;
-// интервал делится на 5 равных промежутков, берётся середина верхнего из них.
 const RATING_SATURATION_STEPS = 5;
 
 const getMaxRatingSaturation = () => {
@@ -598,7 +603,7 @@ const ReleaseFormModal = ({ isOpen, onClose, onSave, initialData, releases = [] 
   const [error, setError] = useState('');
   const fileInputRef = useRef(null);
 
-  React.useEffect(() => { 
+  React.useEffect(() => {
     setError('');
     if (initialData) {
       setFormData({
@@ -615,12 +620,15 @@ const ReleaseFormModal = ({ isOpen, onClose, onSave, initialData, releases = [] 
   if (!isOpen) return null;
 
   const handleFileChange = (e) => {
-    const file = e.target.files[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (file) {
       const reader = new FileReader();
       reader.onloadend = () => setFormData(prev => ({ ...prev, coverLink: reader.result }));
       reader.readAsDataURL(file);
     }
+    // Сбрасываем значение, чтобы можно было выбрать тот же файл повторно
+    input.value = '';
   };
 
   const handleSubmit = (e) => {
@@ -629,9 +637,9 @@ const ReleaseFormModal = ({ isOpen, onClose, onSave, initialData, releases = [] 
     const artist = formData.artist.trim();
     const type = formData.type;
 
-    if (!title || !artist) { 
-      setError('Fill title and artist'); 
-      return; 
+    if (!title || !artist) {
+      setError('Fill title and artist');
+      return;
     }
 
     if (!isValidReleaseType(type)) {
@@ -653,7 +661,7 @@ const ReleaseFormModal = ({ isOpen, onClose, onSave, initialData, releases = [] 
     const payload = { title, artist, type, coverLink: formData.coverLink };
 
     onSave(payload);
-    
+
     setFormData({ title: '', artist: '', type: '', coverLink: '' });
     setError('');
     onClose();
@@ -666,8 +674,9 @@ const ReleaseFormModal = ({ isOpen, onClose, onSave, initialData, releases = [] 
           <span className="text-[10px] md:text-2xl font-black uppercase tracking-widest text-white/70">
             {initialData ? 'Edit Release' : 'New Entry'}
           </span>
-          <button 
-            onClick={onClose} 
+          <button
+            type="button"
+            onClick={onClose}
             className="text-white/30 hover:text-white hover:bg-white/5 p-1 md:p-3 rounded-full transition-all"
           >
             <X className="size-[18px] md:size-9" />
@@ -677,8 +686,8 @@ const ReleaseFormModal = ({ isOpen, onClose, onSave, initialData, releases = [] 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 md:flex-1 md:min-h-0 md:overflow-y-auto md:flex md:flex-col md:items-center md:justify-center md:space-y-0 md:gap-12 md:p-12">
           <div className="flex flex-col items-center">
             <input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={handleFileChange} />
-            <div 
-              onClick={() => fileInputRef.current.click()} 
+            <div
+              onClick={() => fileInputRef.current?.click()}
               className="w-20 h-20 md:w-72 md:h-72 rounded-2xl md:rounded-3xl border-2 border-dashed border-white/10 bg-white/5 flex items-center justify-center cursor-pointer overflow-hidden group"
             >
               {formData.coverLink ? (
@@ -690,19 +699,19 @@ const ReleaseFormModal = ({ isOpen, onClose, onSave, initialData, releases = [] 
           </div>
 
           <div className="space-y-2 md:space-y-6 md:w-full md:max-w-5xl">
-            <input 
-              className="meta-input w-full bg-white/5 border border-white/10 rounded-xl md:rounded-2xl px-4 py-2 md:px-8 md:py-6 text-white text-[10px] md:text-3xl focus:outline-none focus:border-white/20" 
+            <input
+              className="meta-input w-full bg-white/5 border border-white/10 rounded-xl md:rounded-2xl px-4 py-2 md:px-8 md:py-6 text-white text-[10px] md:text-3xl focus:outline-none focus:border-white/20"
               style={getMetaTextStyle(META_TITLE_WEIGHT)}
-              placeholder="TITLE" 
-              value={formData.title} 
-              onChange={e => setFormData({...formData, title: e.target.value})} 
+              placeholder="TITLE"
+              value={formData.title}
+              onChange={e => setFormData({ ...formData, title: e.target.value })}
             />
-            <input 
-              className="meta-input w-full bg-white/5 border border-white/10 rounded-xl md:rounded-2xl px-4 py-2 md:px-8 md:py-6 text-white text-[10px] md:text-3xl focus:outline-none focus:border-white/20" 
+            <input
+              className="meta-input w-full bg-white/5 border border-white/10 rounded-xl md:rounded-2xl px-4 py-2 md:px-8 md:py-6 text-white text-[10px] md:text-3xl focus:outline-none focus:border-white/20"
               style={getMetaTextStyle(META_ARTIST_WEIGHT)}
-              placeholder="ARTIST" 
-              value={formData.artist} 
-              onChange={e => setFormData({...formData, artist: e.target.value})} 
+              placeholder="ARTIST"
+              value={formData.artist}
+              onChange={e => setFormData({ ...formData, artist: e.target.value })}
             />
             <div className="relative">
               <select
@@ -711,7 +720,7 @@ const ReleaseFormModal = ({ isOpen, onClose, onSave, initialData, releases = [] 
                 className={`meta-input w-full appearance-none cursor-pointer bg-white/5 border border-white/10 rounded-xl md:rounded-2xl pl-4 pr-10 py-2 md:pl-8 md:pr-16 md:py-6 text-[10px] md:text-3xl focus:outline-none focus:border-white/20 ${formData.type ? 'text-white' : 'text-white/40'}`}
                 style={getMetaTextStyle(META_ARTIST_WEIGHT)}
                 value={formData.type}
-                onChange={e => setFormData({...formData, type: e.target.value})}
+                onChange={e => setFormData({ ...formData, type: e.target.value })}
               >
                 <option value="" disabled>TYPE</option>
                 {RELEASE_TYPES.map(t => (
@@ -724,8 +733,8 @@ const ReleaseFormModal = ({ isOpen, onClose, onSave, initialData, releases = [] 
 
           {error && <p className="text-red-500 text-[8px] md:text-xl font-black uppercase text-center">{error}</p>}
 
-          <button 
-            type="submit" 
+          <button
+            type="submit"
             className="w-full md:max-w-5xl py-3 md:py-6 rounded-xl md:rounded-2xl font-black uppercase tracking-widest text-white bg-white/10 hover:bg-white/20 transition-all text-[10px] md:text-2xl border border-white/5"
           >
             {initialData ? 'Update' : 'Save'}
@@ -809,6 +818,7 @@ const RateModal = ({ isOpen, onClose, onSave }) => {
         <div className="px-6 py-4 border-b border-white/5 bg-white/5 flex justify-between items-center">
           <span className="text-[10px] font-black uppercase tracking-widest text-white/70">Rate Release</span>
           <button
+            type="button"
             onClick={onClose}
             className="text-white/30 hover:text-white hover:bg-white/5 p-1 rounded-full transition-all"
           >
@@ -868,7 +878,7 @@ const ScoresModal = ({ isOpen, onClose, release, onUpdate, onDelete }) => {
 
   const ratings = release.ratings || [];
   const hasScore = release.score !== null && release.score !== undefined;
-  const scoreText = hasScore ? (release.score.toFixed(3).endsWith('0') ? release.score.toFixed(2) : release.score.toFixed(3)) : '—';
+  const scoreText = hasScore ? formatScore(release.score) : '—';
 
   const startEdit = (index) => {
     setEditingIndex(index);
@@ -909,6 +919,7 @@ const ScoresModal = ({ isOpen, onClose, release, onUpdate, onDelete }) => {
           <div className="flex items-center gap-3">
             <span className="text-[10px] font-black tracking-widest" style={{ color: hasScore ? getRatingColor(release.score) : '#4B5563' }}>{scoreText}</span>
             <button
+              type="button"
               onClick={onClose}
               className="text-white/30 hover:text-white hover:bg-white/5 p-1 rounded-full transition-all"
             >
@@ -943,6 +954,7 @@ const ScoresModal = ({ isOpen, onClose, release, onUpdate, onDelete }) => {
                   <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
                     {isEditingRow ? (
                       <button
+                        type="button"
                         onClick={confirmEdit}
                         className="p-1.5 rounded-full text-emerald-400 hover:bg-emerald-500/10 transition-all"
                       >
@@ -950,6 +962,7 @@ const ScoresModal = ({ isOpen, onClose, release, onUpdate, onDelete }) => {
                       </button>
                     ) : (
                       <button
+                        type="button"
                         onClick={() => startEdit(index)}
                         className="p-1.5 rounded-full text-white/40 hover:text-white hover:bg-white/5 transition-all"
                       >
@@ -957,6 +970,7 @@ const ScoresModal = ({ isOpen, onClose, release, onUpdate, onDelete }) => {
                       </button>
                     )}
                     <button
+                      type="button"
                       onClick={isEditingRow ? handleClearDraft : () => handleDeleteRow(index)}
                       className="p-1.5 rounded-full text-red-500/70 hover:text-red-500 hover:bg-red-500/10 transition-all"
                     >
@@ -1061,7 +1075,7 @@ const ReleaseItem = ({ title, artist, type, score, coverLink, medal = null, onCl
   const m = medalKey ? MEDALS[medalKey] : null;
   // Цвет оценки нужен только простым релизам (без медальных рамок): единая схема интерполяции
   const color = hasScore && !m ? getRatingColor(score) : undefined;
-  const scoreText = hasScore ? (score.toFixed(3).endsWith('0') ? score.toFixed(2) : score.toFixed(3)) : '';
+  const scoreText = hasScore ? formatScore(score) : '';
   const typeSuffix = getTypeSuffix(type);
 
   const outerStyle = m
@@ -1083,7 +1097,15 @@ const ReleaseItem = ({ title, artist, type, score, coverLink, medal = null, onCl
         className={`relative w-full h-full overflow-hidden bg-white/10 ${m ? `${m.innerRadius} border border-black/50` : ''}`}
         style={m ? undefined : { borderRadius: SIMPLE_FRAME.innerRadius }}
       >
-        <img src={coverLink || 'https://via.placeholder.com/300?text=NO+IMAGE'} crossOrigin="anonymous" alt="" className="absolute inset-0 w-full h-full object-cover" />
+        <img
+          src={coverLink || PLACEHOLDER_COVER}
+          crossOrigin="anonymous"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover"
+          onError={(e) => {
+            if (e.currentTarget.src !== PLACEHOLDER_COVER) e.currentTarget.src = PLACEHOLDER_COVER;
+          }}
+        />
         {m && (
           <div className={`absolute z-20 rounded-full bg-black/60 flex items-center justify-center ${m.iconBox}`}>
             <m.Icon className={m.icon} fill={m.iconFill} stroke={m.iconStroke} strokeWidth={1.5} />
@@ -1150,16 +1172,17 @@ const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColo
     }
     if (hasPodium && idx === goldCount + 1) return null;
     return (
-      <div key={idx} className="w-[calc(50%-0.75rem)] xs:w-[calc(33.33%-0.75rem)] sm:w-32 md:w-36 pointer-events-auto">
+      // В Tailwind нет брейкпоинта "xs" по умолчанию, поэтому используем произвольный min-[400px]
+      <div key={idx} className="w-[calc(50%-0.75rem)] min-[400px]:w-[calc(33.33%-0.75rem)] sm:w-32 md:w-36 pointer-events-auto">
         {renderItem(rel)}
       </div>
     );
   });
   return (
     <section ref={rowRef} className="-mx-4 px-4 pt-4 mb-8 last:mb-0 pb-8 font-sans">
-      <div className="bg-black p-0.5 rounded-3xl"> 
+      <div className="bg-black p-0.5 rounded-3xl">
         <div className={`flex flex-col sm:flex-row rounded-2xl overflow-hidden ${neonEnabled ? 'border-2' : 'border border-white/10 shadow-md'} relative group/row transition-all`} style={{ background: `${listBgColor ?? rowBgColor}`, ...neonStyle }}>
-          <div className={`flex flex-col items-center justify-center py-6 sm:py-0 sm:w-28 md:w-32 flex-shrink-0 gap-1 ${textColorClass} shadow-xl ${isNop ? '' : 'cursor-pointer hover:brightness-110'}`} 
+          <div className={`flex flex-col items-center justify-center py-6 sm:py-0 sm:w-28 md:w-32 flex-shrink-0 gap-1 ${textColorClass} shadow-xl ${isNop ? '' : 'cursor-pointer hover:brightness-110'}`}
                onClick={isNop ? undefined : () => exportElement(rowRef, `Tier-${label}`)} style={{ background: `${bgColor}` }}>
             {Icon && <Icon className="size-6 sm:size-7 opacity-90" />}
             <h2 className="text-xl md:text-2xl font-black uppercase tracking-tighter text-center leading-none">{label}</h2>
@@ -1221,7 +1244,7 @@ const RankFooter = ({ avgScore, isNAState, tierRatio, tierLabel, labelText, comp
     <div className="flex flex-row items-center justify-center p-4 select-none bg-black rounded-2xl border border-white/10 backdrop-blur-md mt-4 gap-8 text-center font-sans" style={neonStyle}>
       <div className="flex-shrink-0 font-bold">{labelText}</div>
       <div className="flex flex-col items-center gap-1">
-        <GradientStar percentage={footerStarPercentage} score={avgScore} sizeClass="size-10 sm:size-12" isNA={false} starColor={computedColor} emptyColor={emptyColor}/>
+        <GradientStar percentage={footerStarPercentage} score={avgScore} sizeClass="size-10 sm:size-12" isNA={false} starColor={computedColor} emptyColor={emptyColor} />
         {!isNAState && <span className="font-sans text-base sm:text-lg font-black tracking-tighter" style={{ color: computedColor }}>{(tierRatio * 100).toFixed(2)}%</span>}
       </div>
     </div>
@@ -1255,15 +1278,14 @@ const getLabelColor = (hex) => {
 // --- Подписи блока MAIN VIBE OF THE WEEK ---
 // Подпись определяется доминирующим тиром.
 //
-// TOP и STOP - особые тиры с тремя уровнями, зависящими от крайних оценок в тире:
-//   TOP  (по максимальному баллу в тире):
-//     5            -> EXCESSIVE REPLAY SYNDROME (есть золотой релиз)
-//     4.75 и выше  -> REPLAY SYNDROME
-//     4.5 - 4.749  -> ON THE WAY TO REPLAY SYNDROME
-//   STOP (по минимальному баллу в тире):
-//     0            -> COMPLETELY ARRGH!...
-//     до 0.5       -> ARRGH!...
-//     0.5 и выше   -> AIN'T HOPELESS YET
+// TOP (по максимальному баллу в тире):
+//   5            -> REPLAY BUTTON: "I NEED A REPAIR" (есть золотой релиз)
+//   4.75 и выше  -> REPLAY BUTTON IS ALMOST WORN OUT
+//   4.5 - 4.749  -> DRIFTING TO THE REPLAY BUTTON
+// STOP (по минимальному баллу в тире):
+//   0            -> COMPLETELY ARRGH!...
+//   до 0.5       -> ARRGH!...
+//   0.5 и выше   -> AIN'T HOPELESS YET
 //
 // Остальные тиры (POP, MOP, FLOP): если МАКСИМАЛЬНЫЙ балл релизов тира отклоняется от середины
 // диапазона больше порога своего тира (VIBE_BLEND_THRESHOLDS), базовая подпись полностью заменяется
@@ -1342,7 +1364,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
     orderedTierStats.forEach((stat, index) => {
       if (stat.ratio > 0) {
         const color = stat.computedColor;
-        const offset = cumulativeOffset * 100;
+        const offset = Math.min(100, cumulativeOffset * 100);
         stops.push({ offset: Math.max(0, offset).toFixed(2), color: color });
         if (index < orderedTierStats.length - 1) {
           cumulativeOffset += stat.ratio;
@@ -1350,16 +1372,19 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
       }
     });
 
-    if (cumulativeOffset < 1 && stops.length > 0) {
-        stops.push({ offset: "100.00", color: stops[stops.length - 1].color });
+    // Нет ни одного тира с ненулевой долей - градиент не строим
+    if (stops.length === 0) return null;
+
+    if (cumulativeOffset < 1) {
+      stops.push({ offset: "100.00", color: stops[stops.length - 1].color });
     }
 
-    if (stops.length > 0 && parseFloat(stops[0].offset) > 0) {
-        stops.unshift({ offset: "0.00", color: stops[0].color });
+    if (parseFloat(stops[0].offset) > 0) {
+      stops.unshift({ offset: "0.00", color: stops[0].color });
     }
 
     if (stops.length === 1) {
-        stops.push({ offset: "100.00", color: stops[0].color });
+      stops.push({ offset: "100.00", color: stops[0].color });
     }
 
     return stops;
@@ -1372,7 +1397,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
   }, [customGradientStops]);
 
   const reverseRankLabelGradient = useMemo(() => {
-    if (!customGradientStops) return 'none';
+    if (!customGradientStops || customGradientStops.length < 2) return 'none';
     const reversedColors = [...customGradientStops].reverse();
     const stops = reversedColors.map((s, idx) => {
       const offset = (idx / (reversedColors.length - 1)) * 100;
@@ -1383,15 +1408,15 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
 
   const renderCustomizedLabel = (props) => {
     const { cx, cy, innerRadius, outerRadius, percent, name, startAngle, endAngle, fill } = props;
-    const labelColor = getLabelColor(fill);
     const RADIAN = Math.PI / 180;
     if (isNAState || (activeCount === 1 && !isNAState)) return null;
     const midAngle = (startAngle + endAngle) / 2;
     const tierRatio = percent * 100;
+    if (tierRatio < 5) return null;
+    const labelColor = getLabelColor(fill || '#000000');
     const radius = (innerRadius + outerRadius) / 2;
     const x = cx + radius * Math.cos(-midAngle * RADIAN);
     const y = cy + radius * Math.sin(-midAngle * RADIAN);
-    if (tierRatio < 5) return null;
     const baseFontSize = activeCount > 3 ? 9 : 11;
     const isOneLine = tierRatio <= 10;
     const rotationAngle = isOneLine ? -midAngle : 0;
@@ -1405,11 +1430,10 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
         >
           {isOneLine ? (
             <tspan x={0} dy="0.3em" style={{ fill: labelColor, opacity: 0.9 }}>{`${name} ${tierRatio.toFixed(1)}%`}</tspan>
-          ) : (<>
-              <tspan x={0} dy="-0.6em" className="fill-white/90" style={{ fill: labelColor, opacity: 0.9 }}
->{name}</tspan>
-              <tspan x={0} dy="1.2em" style={{ fontSize: `${baseFontSize - 1}px`, fontWeight: 700,  fill: labelColor, opacity: 0.9 }}
->{`${tierRatio.toFixed(1)}%`}</tspan>
+          ) : (
+            <>
+              <tspan x={0} dy="-0.6em" style={{ fill: labelColor, opacity: 0.9 }}>{name}</tspan>
+              <tspan x={0} dy="1.2em" style={{ fontSize: `${baseFontSize - 1}px`, fontWeight: 700, fill: labelColor, opacity: 0.9 }}>{`${tierRatio.toFixed(1)}%`}</tspan>
             </>
           )}
         </text>
@@ -1442,31 +1466,35 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
               </div>
             )}
           </div>
-<div className="mt-12 mb-10 w-full flex flex-row items-center gap-3 sm:gap-4 justify-center px-0 sm:px-4 sm:pl-12">
-  <div className="flex flex-col items-end sm:items-start leading-tight text-right sm:text-left flex-shrink-0">
-    <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.25em] text-gray-500 whitespace-nowrap">MAIN VIBE</span>
-    <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.25em] text-gray-500 whitespace-nowrap">OF THE WEEK:</span>
-  </div>
-  <div className="flex flex-col items-start min-w-0 leading-[1.05]">
-    {captionLines.map((line, idx) => {
-      const isSubtext = line.includes('(');
-      return (
-        <span
-          key={idx}
-          className={`font-black uppercase break-words ${isSubtext ? '' : 'text-[clamp(0.75rem,4vw,1.875rem)] sm:text-3xl'}`}
-          style={{ color: captionColor, letterSpacing: CAPTION_LETTER_SPACING, fontSize: isSubtext ? '0.75rem' : undefined, marginTop: isSubtext ? '0.25rem' : undefined }}
-        >{line}</span>
-      );
-    })}
-  </div>
-</div>        <div className="pb-16 flex flex-col items-center w-full">
+
+          <div className="mt-12 mb-10 w-full flex flex-row items-center gap-3 sm:gap-4 justify-center px-0 sm:px-4 sm:pl-12">
+            <div className="flex flex-col items-end sm:items-start leading-tight text-right sm:text-left flex-shrink-0">
+              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.25em] text-gray-500 whitespace-nowrap">MAIN VIBE</span>
+              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.25em] text-gray-500 whitespace-nowrap">OF THE WEEK:</span>
+            </div>
+            <div className="flex flex-col items-start min-w-0 leading-[1.05]">
+              {captionLines.map((line, idx) => {
+                const isSubtext = line.includes('(');
+                return (
+                  <span
+                    key={idx}
+                    className={`font-black uppercase break-words ${isSubtext ? '' : 'text-[clamp(0.75rem,4vw,1.875rem)] sm:text-3xl'}`}
+                    style={{ color: captionColor, letterSpacing: CAPTION_LETTER_SPACING, fontSize: isSubtext ? '0.75rem' : undefined, marginTop: isSubtext ? '0.25rem' : undefined }}
+                  >{line}</span>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="pb-16 flex flex-col items-center w-full">
           <span className="text-xl sm:text-2xl font-black uppercase tracking-widest mb-4" style={{ color: isNAState ? '#4B5563' : 'rgb(55, 65, 81)' }}>Week Rank</span>
           <div className="flex flex-row items-center gap-6 sm:gap-12">
             <div className="flex flex-col items-center gap-2">
               <div className="relative">
-                <GradientStar percentage={100} score={avgScore} sizeClass="size-15 sm:size-15" isNA={isNAState} customGradientStops={customGradientStops} starColor={isNAState ? '#647280' : dominantColor} onStarClick={() => exportElement(footerRef, 'Main-Rank')} />
+                <GradientStar percentage={100} score={avgScore} sizeClass="size-[3.75rem]" isNA={isNAState} customGradientStops={customGradientStops} starColor={isNAState ? '#647280' : dominantColor} onStarClick={() => exportElement(footerRef, 'Main-Rank')} />
               </div>
-              {!isNAState && <span className="text-2xl sm:text-4xl font-black tracking-tighter leading-none" style={{ backgroundImage: textGradientStyle, color: customGradientStops ? 'transparent' : dominantColor, WebkitBackgroundClip: customGradientStops ? 'text' : 'border-box', backgroundClip: customGradientStops ? 'text' : 'border-box' }}>{avgScore.toFixed(3).endsWith('0') ? avgScore.toFixed(2) : avgScore.toFixed(3)}</span>}
+              {!isNAState && <span className="text-2xl sm:text-4xl font-black tracking-tighter leading-none" style={{ backgroundImage: textGradientStyle, color: customGradientStops ? 'transparent' : dominantColor, WebkitBackgroundClip: customGradientStops ? 'text' : 'border-box', backgroundClip: customGradientStops ? 'text' : 'border-box' }}>{formatScore(avgScore)}</span>}
             </div>
             <span className="text-5xl sm:text-9xl font-black uppercase tracking-tighter" style={{ backgroundImage: reverseRankLabelGradient !== 'none' ? reverseRankLabelGradient : 'none', WebkitBackgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', backgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', color: isNAState ? '#4B5563' : (reverseRankLabelGradient !== 'none' ? 'transparent' : dominantColor) }}>{getRankLabel(avgScore, isNAState)}</span>
           </div>
@@ -1489,17 +1517,18 @@ const SEASON_END_WEEK = 52;
 const isSeasonWeek = (week) => week >= SEASON_START_WEEK && week <= SEASON_END_WEEK;
 
 const EditionBadge = () => (
-  <div className="flex items-center gap-3 w-full max-w-4xl mt-3"  style={{color: '#000000'}}>
-    <span className="h-px flex-1" style={{ background: `linear-gradient(to right, transparent, ${EDITION_COLOR})`, color: '#000000'}} />
-    <span 
+  <div className="flex items-center gap-3 w-full max-w-4xl mt-3">
+    <span className="h-px flex-1" style={{ background: `linear-gradient(to right, transparent, ${EDITION_COLOR})` }} />
+    <span
       className="inline-flex items-center gap-[0.45em] font-black uppercase whitespace-nowrap rounded-full border-2 px-4 py-1 leading-none"
-      style={{ fontSize: EDITION_FONT_SIZE, letterSpacing: '0.08em', background: 'linear-gradient(to bottom, #00afe0, #52ffee)', color: '#f0f3f4', borderColor:'#000000' }}
+      style={{ fontSize: EDITION_FONT_SIZE, letterSpacing: '0.08em', background: 'linear-gradient(to bottom, #00afe0, #52ffee)', color: '#f0f3f4', borderColor: '#000000' }}
     >
-      <Snowflake aria-hidden="true" style={{ width: '1em', height: '0.5em', flexShrink: 0, color: '#f0f3f4' }} />
+      <Snowflake aria-hidden="true" style={{ width: '0.75em', height: '0.75em', flexShrink: 0, color: '#f0f3f4' }} />
       {SEASON_EDITION_LABEL}
-      <Snowflake aria-hidden="true" style={{ width: '0.5em', height: '0.5em', flexShrink: 0 }} />
+      <Snowflake aria-hidden="true" style={{ width: '0.75em', height: '0.75em', flexShrink: 0, color: '#f0f3f4' }} />
     </span>
-    <span className="h-px flex-1" style={{ background: `linear-gradient(to bottom, #29ffff, #b5fff8)` }} />
+    {/* Правая линия зеркальна левой: от цвета к прозрачности */}
+    <span className="h-px flex-1" style={{ background: `linear-gradient(to right, ${EDITION_COLOR}, transparent)` }} />
   </div>
 );
 
@@ -1534,8 +1563,9 @@ const Header = ({ weekNumber, weekYear, dateRangeText, showSeasonBadge = true, o
   const confirmWeekEdit = () => {
     const w = Number(draftWeek);
     const y = Number(draftYear);
-    const weekOk = isValidWeekNumber(w);
     const yearOk = isValidWeekYear(y);
+    // Неделя должна существовать в выбранном ISO-году (в году бывает 52 или 53 недели)
+    const weekOk = isValidWeekNumber(w) && (!yearOk || w <= getWeeksInYear(y));
     if (!weekOk || !yearOk) {
       setWeekError(!weekOk);
       setYearError(!yearOk);
@@ -1617,8 +1647,9 @@ const FreshPackOFlow = () => {
   const canSaveRef = useRef(false);
 
   const isSeason = isSeasonWeek(weekNumber);
+  // Палитра зависит от недели; модульная переменная читается хелперами цвета во время рендера
   tierBase = buildTiers(isSeason ? SEASON_COLORS : REGULAR_COLORS);
-  
+
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
@@ -1651,8 +1682,10 @@ const FreshPackOFlow = () => {
         if (cancelled) return;
         if (saved) {
           setReleases(sanitizeReleases(saved.releases));
-          if (isValidWeekNumber(saved.weekNumber)) setWeekNumber(saved.weekNumber);
-          if (isValidWeekYear(saved.weekYear)) setWeekYear(saved.weekYear);
+          if (isValidWeek(saved.weekNumber, saved.weekYear)) {
+            setWeekNumber(saved.weekNumber);
+            setWeekYear(saved.weekYear);
+          }
         }
         canSaveRef.current = true;
         pruneOldSessions(sessionId).catch(() => {});
@@ -1699,7 +1732,6 @@ const FreshPackOFlow = () => {
       const maxScore = count ? Math.max(...rels.map(r => r.score)) : null;
 
       // Оттенок: единая схема интерполяции по максимальному score релизов тира
-      // (TOP и STOP - чистый оттенок тира; остальные - плавный переход за порогом своего тира)
       const hueColor = getFooterHueColor(t.label, maxScore);
 
       return {
@@ -1720,7 +1752,7 @@ const FreshPackOFlow = () => {
     const rankByLabel = {};
     [...baseStats].sort(compareTierFill).forEach((s, i) => { rankByLabel[s.label] = i; });
 
-    // 3) Насыщенность - по рангу; яркость - как раньше (slots / 10); оттенок - по единой схеме
+    // 3) Насыщенность - по рангу; яркость - slots / 10; оттенок - по единой схеме
     const tierStats = baseStats.map(s => {
       const saturation = getTierFooterSaturation(rankByLabel[s.label], baseStats.length, saturationRange);
       const lightness = getTierFooterLightness(s.rowBgColor, s.headerBgColor, s.slots / TIER_FOOTER_FULL_COUNT);
@@ -1745,11 +1777,12 @@ const FreshPackOFlow = () => {
   }, [releases, isSeason]);
 
   const handleSave = (data) => {
-    if (isEditing) {
+    if (isEditing && selectedRelease) {
+      const { title: oldTitle, artist: oldArtist } = selectedRelease;
       setReleases(prev =>
         prev
           .map(r => (
-            r.title === selectedRelease.title && r.artist === selectedRelease.artist
+            r.title === oldTitle && r.artist === oldArtist
               ? { ...data, ratings: r.ratings || [], score: r.score ?? null }
               : r
           ))
@@ -1764,19 +1797,23 @@ const FreshPackOFlow = () => {
   };
 
   const handleDelete = () => {
-    setReleases(prev =>
-      prev.filter(r => !(r.title === selectedRelease.title && r.artist === selectedRelease.artist))
-    );
+    if (selectedRelease) {
+      const { title: delTitle, artist: delArtist } = selectedRelease;
+      setReleases(prev =>
+        prev.filter(r => !(r.title === delTitle && r.artist === delArtist))
+      );
+    }
     setIsConfirmOpen(false);
     setSelectedRelease(null);
   };
 
   const updateSelectedRatings = (updater) => {
     if (!selectedRelease) return;
+    const { title: selTitle, artist: selArtist } = selectedRelease;
     setReleases(prev =>
       prev
         .map(r => {
-          if (!(r.title === selectedRelease.title && r.artist === selectedRelease.artist)) return r;
+          if (!(r.title === selTitle && r.artist === selArtist)) return r;
           const ratings = updater(r.ratings || []);
           return { ...r, ratings, score: computeScore(ratings) };
         })
@@ -1794,6 +1831,16 @@ const FreshPackOFlow = () => {
 
   const handleDeleteRating = (index) => {
     updateSelectedRatings(ratings => ratings.filter((_, i) => i !== index));
+  };
+
+  const closeAllModals = () => {
+    setIsFormOpen(false);
+    setIsMenuOpen(false);
+    setIsConfirmOpen(false);
+    setIsRateOpen(false);
+    setIsScoresOpen(false);
+    setSelectedRelease(null);
+    setIsEditing(false);
   };
 
   const handleExportJson = () => {
@@ -1833,19 +1880,16 @@ const FreshPackOFlow = () => {
           throw new Error('Invalid week year');
         }
 
+        if (nextWeekNumber > getWeeksInYear(nextWeekYear)) {
+          throw new Error('Week does not exist in this year');
+        }
+
         const nextReleases = sanitizeReleases(parsed.releases);
 
         setReleases(nextReleases);
         setWeekNumber(nextWeekNumber);
         setWeekYear(nextWeekYear);
-
-        setIsFormOpen(false);
-        setIsMenuOpen(false);
-        setIsConfirmOpen(false);
-        setIsRateOpen(false);
-        setIsScoresOpen(false);
-        setSelectedRelease(null);
-        setIsEditing(false);
+        closeAllModals();
       } catch (err) {
         console.error('Import failed', err);
         alert('Invalid JSON file');
@@ -1874,14 +1918,7 @@ const FreshPackOFlow = () => {
     setReleases([]);
     setWeekNumber(currentWeek.weekNumber);
     setWeekYear(currentWeek.weekYear);
-
-    setIsFormOpen(false);
-    setIsMenuOpen(false);
-    setIsConfirmOpen(false);
-    setIsRateOpen(false);
-    setIsScoresOpen(false);
-    setSelectedRelease(null);
-    setIsEditing(false);
+    closeAllModals();
   };
 
   const handleWeekChange = (week, year) => {
@@ -1965,7 +2002,10 @@ const FreshPackOFlow = () => {
 
       <ActionMenuModal
         isOpen={isMenuOpen}
-        onClose={() => setIsMenuOpen(false)}
+        onClose={() => {
+          setIsMenuOpen(false);
+          setSelectedRelease(null);
+        }}
         ratingsCount={currentRelease?.ratings?.length ?? 0}
         onRate={() => {
           setIsMenuOpen(false);
@@ -2020,7 +2060,10 @@ const FreshPackOFlow = () => {
 
       <ConfirmDeleteModal
         isOpen={isConfirmOpen}
-        onClose={() => setIsConfirmOpen(false)}
+        onClose={() => {
+          setIsConfirmOpen(false);
+          setSelectedRelease(null);
+        }}
         onConfirm={handleDelete}
       />
     </div>
