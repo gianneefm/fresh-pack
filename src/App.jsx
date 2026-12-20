@@ -1469,8 +1469,8 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
 
           <div className="mt-12 mb-10 w-full flex flex-row items-center gap-3 sm:gap-4 justify-center px-0 sm:px-4 sm:pl-12">
             <div className="flex flex-col items-end sm:items-start leading-tight text-right sm:text-left flex-shrink-0">
-              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.25em] text-gray-500 whitespace-nowrap">MAIN VIBE</span>
-              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.25em] text-gray-500 whitespace-nowrap">OF THE WEEK:</span>
+              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.25em] text-gray-500 whitespace-nowrap">VIBE OF</span>
+              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.25em] text-gray-500 whitespace-nowrap">THE WEEK:</span>
             </div>
             <div className="flex flex-col items-start min-w-0 leading-[1.05]">
               {captionLines.map((line, idx) => {
@@ -1478,7 +1478,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
                 return (
                   <span
                     key={idx}
-                    className={`font-black uppercase break-words ${isSubtext ? '' : 'text-[clamp(0.75rem,4vw,1.875rem)] sm:text-3xl'}`}
+                    className={`font-black uppercase break-words ${isSubtext ? '' : 'text-[clamp(1.875rem,10vw,4.6875rem)] sm:text-3xl'}`}
                     style={{ color: captionColor, letterSpacing: CAPTION_LETTER_SPACING, fontSize: isSubtext ? '0.75rem' : undefined, marginTop: isSubtext ? '0.25rem' : undefined }}
                   >{line}</span>
                 );
