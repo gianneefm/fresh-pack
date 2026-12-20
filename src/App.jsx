@@ -1478,7 +1478,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
                 return (
                   <span
                     key={idx}
-                    className={`font-black uppercase break-words ${isSubtext ? '' : 'text-[clamp(1.875rem,10vw,4.6875rem)] sm:text-3xl'}`}
+                    className={`font-black uppercase break-words ${isSubtext ? '' : 'text-[clamp(1.3125rem,7vw,3.28rem)]` sm:text-3xl'}`}
                     style={{ color: captionColor, letterSpacing: CAPTION_LETTER_SPACING, fontSize: isSubtext ? '0.75rem' : undefined, marginTop: isSubtext ? '0.25rem' : undefined }}
                   >{line}</span>
                 );
