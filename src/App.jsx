@@ -57,7 +57,6 @@ const META_TYPE_OPACITY = 0.6;
 const META_LETTER_SPACING = '0.04em';
 const CAPTION_LETTER_SPACING = '0.04em';
 
-// Заглушка обложки (data URI). Прежний via.placeholder.com перестал работать.
 const PLACEHOLDER_COVER = `data:image/svg+xml;utf8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">' +
   '<rect width="300" height="300" fill="#2a2a2a"/>' +
@@ -212,10 +211,8 @@ const getWeekYear = (date) => {
   return d.getUTCFullYear();
 };
 
-// Число ISO-недель в году (52 или 53): 28 декабря всегда попадает в последнюю неделю года
 const getWeeksInYear = (year) => getWeekNumber(new Date(year, 11, 28));
 
-// Неделя допустима, только если она существует в данном ISO-году
 const isValidWeek = (week, year) =>
   isValidWeekNumber(week) && isValidWeekYear(year) && week <= getWeeksInYear(year);
 
@@ -327,7 +324,6 @@ const downloadJsonFile = (data, fileName) => {
   link.download = `${fileName}.json`;
   link.click();
 
-  // Отзываем URL с задержкой: немедленный revoke может оборвать скачивание в некоторых браузерах
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
@@ -359,7 +355,6 @@ const openDb = () => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    // Если открытие провалилось, даём возможность повторить попытку
     dbPromise.catch(() => { dbPromise = null; });
   }
   return dbPromise;
@@ -437,16 +432,6 @@ const hslToHex = (h, s, l) => {
 
 const TIER_FOOTER_FULL_COUNT = 10;
 
-// --- Цвет футера тира (и доли диаграммы) ---
-// НАСЫЩЕННОСТЬ определяется рангом тира по заполненности:
-// 1) тиры сортируются по заполненности (при равенстве - по tier ratio);
-// 2) нижний предел = средняя насыщенность по listBgColor всех тиров,
-//    верхний предел = средняя насыщенность по bgColor всех тиров;
-// 3) интервал делится на 5 равных промежутков, берётся середина каждого;
-//    самый заполненный тир получает максимальную насыщенность, самый пустой - минимальную.
-// ЯРКОСТЬ: по заполненности (slots / 10) между rowBgColor и bgColor тира.
-// ОТТЕНОК: для POP, MOP, FLOP - единая схема интерполяции по СРЕДНЕМУ score релизов тира
-// (см. getFooterHueColor); для TOP и STOP (крайние тиры) - чистый оттенок тира.
 const getTierFooterSaturationRange = (tiers) => {
   const average = (colors) => colors.reduce((acc, c) => acc + hexToHsl(c).s, 0) / colors.length;
   return {
@@ -481,52 +466,28 @@ const interpolateColor = (color1, color2, factor) => {
 
 const CARD_COLOR_ORDER = ['STOP', 'FLOP', 'MOP', 'POP', 'TOP'];
 
-// --- ЕДИНАЯ СХЕМА ИНТЕРПОЛЯЦИИ ЦВЕТА ---
-// Используется везде: оценки простых релизов, оттенок футеров тиров (а значит, диаграмма
-// и блок Week Rank), цвет подписи MAIN VIBE, цвет оценки в окне Scores.
-// - цвет тира: для TOP - чистый bgColor, для остальных - середина между bgColor и rowBgColor;
-// - TOP и STOP - крайние тиры: у них интерполяции в футерах нет вообще (чистый оттенок тира);
-//   у оценок релизов TOP всегда чистый bgColor, STOP - чистый цвет тира;
-// - для футеров и подписей (POP, MOP, FLOP) в качестве балла берётся СРЕДНЯЯ оценка релизов тира;
-// - середина диапазона тира - точка отсчёта отклонения;
-// - у каждого тира свой порог (VIBE_BLEND_THRESHOLDS, в баллах), пропорциональный размеру тира:
-//   пока абсолютное отклонение балла от середины тира не больше порога, интерполяции нет
-//   (чистый цвет тира), и подпись в блоке MAIN VIBE базовая;
-// - за порогом вес соседнего тира плавно растёт с нуля (на границе порога) до 0.5 на краю тира
-//   (на границе двух тиров смесь ровно 50/50, цвет меняется непрерывно); балл выше середины
-//   смешивается со СЛЕДУЮЩИМ тиром, ниже середины - с ПРЕДЫДУЩИМ. Подпись меняется там же,
-//   где начинается сдвиг цвета;
-// - если соседнего тира нет, цвет чистый.
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-// Размер тира = разность его максимальной и минимальной возможных оценок
 const getTierSize = (label) => {
   const [min, max] = tierScoreRanges[label];
   return max - min;
 };
 
-// Доля размера тира, начиная с которой оценка считается "заметно сдвинутой" от середины
 const VIBE_THRESHOLD_RATIO = 0.05;
 
-// Пороги по тирам в баллах (отклонение от середины тира): POP 0.0375, MOP 0.0625, FLOP 0.075.
-// TOP и STOP порог не используют (крайние тиры).
 const VIBE_BLEND_THRESHOLDS = {
   POP:  getTierSize('POP')  * VIBE_THRESHOLD_RATIO,
   MOP:  getTierSize('MOP')  * VIBE_THRESHOLD_RATIO,
   FLOP: getTierSize('FLOP') * VIBE_THRESHOLD_RATIO,
 };
 
-// Максимальный вес соседнего тира (на самом краю тира): ровно половина,
-// чтобы на границе двух тиров цвета совпадали
 const MAX_NEIGHBOR_WEIGHT = 0.5;
 
-// Середина диапазона тира
 const getTierAverage = (label) => {
   const [min, max] = tierScoreRanges[label];
   return (min + max) / 2;
 };
 
-// Абсолютное отклонение балла от середины диапазона тира (в баллах)
 const getTierDeviation = (label, score) => Math.abs(score - getTierAverage(label));
 
 const getTierColor = (label) => {
@@ -534,7 +495,6 @@ const getTierColor = (label) => {
   return label === 'TOP' ? tier.bgColor : getTierAccent(tier);
 };
 
-// Вес соседнего тира: 0 внутри порога, затем плавно растёт до MAX_NEIGHBOR_WEIGHT (0.5) на краю тира
 const getNeighborWeight = (label, value) => {
   const half = getTierSize(label) / 2;
   const threshold = VIBE_BLEND_THRESHOLDS[label] ?? 0;
@@ -544,13 +504,11 @@ const getNeighborWeight = (label, value) => {
   return MAX_NEIGHBOR_WEIGHT * ramp;
 };
 
-// Смесь цветов тиров (без поправки насыщенности)
 const getRatingBlendColor = (score) => {
   const value = clamp(score, 0, 5);
   const label = getRankLabel(value, false);
   const current = getTierColor(label);
 
-  // TOP и STOP - крайние тиры: интерполяция не применяется, какой бы ни была оценка
   if (label === 'TOP' || label === 'STOP') return current;
 
   const weight = getNeighborWeight(label, value);
@@ -560,12 +518,9 @@ const getRatingBlendColor = (score) => {
   const neighborIndex = value > getTierAverage(label) ? index + 1 : index - 1;
   if (neighborIndex < 0 || neighborIndex >= CARD_COLOR_ORDER.length) return current;
 
-  // (1 - weight) текущего тира + weight соседнего
   return interpolateColor(current, getTierColor(CARD_COLOR_ORDER[neighborIndex]), weight);
 };
 
-// Оттенок футера тира по СРЕДНЕМУ баллу его релизов.
-// TOP и STOP - крайние тиры: чистый оттенок тира, без интерполяции.
 const getFooterHueColor = (label, avgScore) => {
   const tier = tierBase.find(t => t.label === label);
   if (avgScore === null || avgScore === undefined) return tier.bgColor;
@@ -573,7 +528,6 @@ const getFooterHueColor = (label, avgScore) => {
   return getRatingBlendColor(avgScore);
 };
 
-// Максимальная из доступных насыщенность.
 const RATING_SATURATION_STEPS = 5;
 
 const getMaxRatingSaturation = () => {
@@ -583,8 +537,6 @@ const getMaxRatingSaturation = () => {
   return min + (max - min) * (1 - 0.5 / RATING_SATURATION_STEPS);
 };
 
-// Итоговый цвет оценки: смесь + максимальная насыщенность.
-// Для TOP - чистый bgColor (без интерполяции и без правки насыщенности).
 const getRatingColor = (score) => {
   if (getRankLabel(clamp(score, 0, 5), false) === 'TOP') {
     return tierBase.find(t => t.label === 'TOP').bgColor;
@@ -632,7 +584,6 @@ const ReleaseFormModal = ({ isOpen, onClose, onSave, initialData, releases = [] 
       reader.onloadend = () => setFormData(prev => ({ ...prev, coverLink: reader.result }));
       reader.readAsDataURL(file);
     }
-    // Сбрасываем значение, чтобы можно было выбрать тот же файл повторно
     input.value = '';
   };
 
@@ -1003,9 +954,6 @@ const GOLD_SLOTS = 5;
 const SILVER_SLOTS = 3;
 const BRONZE_SLOTS = 2;
 
-// Диапазоны счёта в STOP: релиз со счётом <= max занимает slots мест.
-// Нулевой или близкий к нулю релиз занимает 10 мест.
-// Число мест определяет заполненность тира (для яркости и ранжирования тиров по заполненности).
 const STOP_SLOT_RANGES = [
   { max: 0.1,      slots: 10 },
   { max: 0.25,     slots: 6 },
@@ -1061,9 +1009,6 @@ const MEDALS = {
   },
 };
 
-// Рамка простых релизов (без медали). Сделана по той же схеме, что и медальные:
-// внешний контейнер с фоном и padding, а не CSS border / outline / ring,
-// чтобы html-to-image стабильно рисовал её на экспортируемых изображениях.
 const SIMPLE_FRAME_WIDTH_PX = 2;
 const SIMPLE_FRAME_OUTER_RADIUS_PX = 12;
 const SIMPLE_FRAME = {
@@ -1078,7 +1023,6 @@ const ReleaseItem = ({ title, artist, type, score, coverLink, medal = null, onCl
   const hasScore = score !== null && score !== undefined;
   const medalKey = isPerfectScore(score) ? 'gold' : medal;
   const m = medalKey ? MEDALS[medalKey] : null;
-  // Цвет оценки нужен только простым релизам (без медальных рамок): единая схема интерполяции
   const color = hasScore && !m ? getRatingColor(score) : undefined;
   const scoreText = hasScore ? formatScore(score) : '';
   const typeSuffix = getTypeSuffix(type);
@@ -1177,7 +1121,6 @@ const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColo
     }
     if (hasPodium && idx === goldCount + 1) return null;
     return (
-      // В Tailwind нет брейкпоинта "xs" по умолчанию, поэтому используем произвольный min-[400px]
       <div key={idx} className="w-[calc(50%-0.75rem)] min-[400px]:w-[calc(33.33%-0.75rem)] sm:w-32 md:w-36 pointer-events-auto">
         {renderItem(rel)}
       </div>
@@ -1280,22 +1223,6 @@ const getLabelColor = (hex) => {
   else return invertColor(hex);
 };
 
-// --- Подписи блока MAIN VIBE OF THE WEEK ---
-// Подпись определяется доминирующим тиром.
-//
-// TOP (по максимальному баллу в тире):
-//   5            -> REPLAY BUTTON: "I NEED A REPAIR" (есть золотой релиз)
-//   4.75 и выше  -> REPLAY BUTTON IS ALMOST WORN OUT
-//   4.5 - 4.749  -> DRIFTING TO THE REPLAY BUTTON
-// STOP (по минимальному баллу в тире):
-//   0            -> COMPLETELY ARRGH!...
-//   до 0.5       -> ARRGH!...
-//   0.5 и выше   -> AIN'T HOPELESS YET
-//
-// Остальные тиры (POP, MOP, FLOP): если СРЕДНИЙ балл релизов тира отклоняется от середины
-// диапазона больше порога своего тира (VIBE_BLEND_THRESHOLDS), базовая подпись полностью заменяется
-// фразой комбинации с соседним тиром в сторону сдвига. Цвет начинает сдвигаться с того же места
-// (цвет подписи = цвет доминирующего тира, оттенок которого считается по тому же среднему баллу).
 const VIBE_BASE = {
   POP:  ['CERTIFIED FRESH'],
   MOP:  ['NGNT', '(NOT GREAT, NOT TERRIBLE)'],
@@ -1304,11 +1231,10 @@ const VIBE_BASE = {
 
 const VIBE_BLEND = {
   POP:  { up: 'DRIFTING TO THE REPLAY BUTTON', down: 'REALLY FRESH BUT NOT ON REPEAT YET' },
-  MOP:  { up: 'FRESHNESS IS CREEPING IN QUIETLY', down: 'DRIFTING TO THE SKIP BUTTON ' },
+  MOP:  { up: 'FRESHNESS IS CREEPING IN QUIETLY', down: 'DRIFTING TO THE SKIP BUTTON' },
   FLOP: { up: 'SKIP BUTTON GETS A BREAK', down: 'AIN\'T HOPELESS YET' },
 };
 
-// Пороги уровней TOP (по максимальному баллу) и STOP (по минимальному баллу)
 const VIBE_TOP_REPLAY_MIN = 4.75;
 const VIBE_STOP_ARRGH_MAX = 0.5;
 
@@ -1339,15 +1265,8 @@ const getVibeCaption = (label, stat) => {
   return blend ? [blend] : base;
 };
 
-// Размер шрифта основной подписи VIBE OF THE WEEK: масштабируется от ширины экрана
-// (на телефоне крупно, но самые длинные подписи не уходят дальше 3 строк),
-// верхняя граница 1.875rem = text-3xl для широких экранов
 const VIBE_CAPTION_FONT_SIZE = 'clamp(1rem, 5.4vw, 1.875rem)';
 
-// Главный футер получает цвета тиров (computedColor из футеров тиров) через
-// pieData (диаграмма), tierStats (градиент звезды, числа и названия ранга)
-// и dominantColor (звезда/число/название при одном доминирующем тире,
-// а также цвет подписи MAIN VIBE OF THE WEEK).
 const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, dominantColor, dominantStat, tierBase, tierStats }) => {
   const footerRef = useRef(null);
 
@@ -1384,7 +1303,6 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
       }
     });
 
-    // Нет ни одного тира с ненулевой долей - градиент не строим
     if (stops.length === 0) return null;
 
     if (cumulativeOffset < 1) {
@@ -1453,11 +1371,8 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
     );
   };
 
-  // Подпись зависит от доминирующего тира и его статистики (минимальный, максимальный и средний балл)
   const captionLines = isNAState ? ['READY FOR RUSH…'] : getVibeCaption(dominantLabel, dominantStat);
 
-  // Цвет подписи совпадает с цветом доминирующей доли диаграммы
-  // (оттенок которой для POP/MOP/FLOP считается по тому же среднему баллу, что и текст подписи)
   const captionColor = dominantColor;
 
   return (
@@ -1546,7 +1461,6 @@ const EditionBadge = () => (
       {SEASON_EDITION_LABEL}
       <Snowflake aria-hidden="true" style={{ width: '0.75em', height: '0.75em', flexShrink: 0, color: '#f0f3f4' }} />
     </span>
-    {/* Правая линия зеркальна левой: от цвета к прозрачности */}
     <span className="h-px flex-1" style={{ background: `linear-gradient(to right, ${EDITION_COLOR}, transparent)` }} />
   </div>
 );
@@ -1583,7 +1497,6 @@ const Header = ({ weekNumber, weekYear, dateRangeText, showSeasonBadge = true, o
     const w = Number(draftWeek);
     const y = Number(draftYear);
     const yearOk = isValidWeekYear(y);
-    // Неделя должна существовать в выбранном ISO-году (в году бывает 52 или 53 недели)
     const weekOk = isValidWeekNumber(w) && (!yearOk || w <= getWeeksInYear(y));
     if (!weekOk || !yearOk) {
       setWeekError(!weekOk);
@@ -1666,7 +1579,6 @@ const FreshPackOFlow = () => {
   const canSaveRef = useRef(false);
 
   const isSeason = isSeasonWeek(weekNumber);
-  // Палитра зависит от недели; модульная переменная читается хелперами цвета во время рендера
   tierBase = buildTiers(isSeason ? SEASON_COLORS : REGULAR_COLORS);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -1735,7 +1647,6 @@ const FreshPackOFlow = () => {
       0
     );
 
-    // 1) Базовые показатели каждого тира
     const baseStats = tierBase.map(t => {
       const rels = grouped[t.label];
       const count = rels.length;
@@ -1745,14 +1656,10 @@ const FreshPackOFlow = () => {
         0
       );
 
-      // Крайние оценки в тире: максимум - для подписи TOP, минимум - для подписи STOP;
-      // средняя оценка - для оттенка футера и подписи MAIN VIBE у POP, MOP, FLOP
       const minScore = count ? Math.min(...rels.map(r => r.score)) : null;
       const maxScore = count ? Math.max(...rels.map(r => r.score)) : null;
       const avgScore = count ? rels.reduce((acc, r) => acc + r.score, 0) / count : null;
 
-      // Оттенок: единая схема интерполяции по СРЕДНЕМУ score релизов тира
-      // (для TOP и STOP - чистый оттенок тира)
       const hueColor = getFooterHueColor(t.label, avgScore);
 
       return {
@@ -1760,6 +1667,7 @@ const FreshPackOFlow = () => {
         ratio: totalW > 0 ? wNum / totalW : 0,
         val: wNum,
         slots,
+        count,
         minScore,
         maxScore,
         avgScore,
@@ -1769,14 +1677,16 @@ const FreshPackOFlow = () => {
       };
     });
 
-    // 2) Ранжирование тиров по заполненности (при равенстве - по tier ratio)
     const saturationRange = getTierFooterSaturationRange(tierBase);
+    const activeStats = baseStats.filter(s => s.count > 0);
     const rankByLabel = {};
-    [...baseStats].sort(compareTierFill).forEach((s, i) => { rankByLabel[s.label] = i; });
+    [...activeStats].sort(compareTierFill).forEach((s, i) => { rankByLabel[s.label] = i; });
 
-    // 3) Насыщенность - по рангу; яркость - slots / 10; оттенок - по единой схеме
     const tierStats = baseStats.map(s => {
-      const saturation = getTierFooterSaturation(rankByLabel[s.label], baseStats.length, saturationRange);
+      const saturation =
+        s.count === 0 ? saturationRange.min
+        : activeStats.length === 1 ? 100
+        : getTierFooterSaturation(rankByLabel[s.label], activeStats.length, saturationRange);
       const lightness = getTierFooterLightness(s.rowBgColor, s.headerBgColor, s.slots / TIER_FOOTER_FULL_COUNT);
       return {
         ...s,
