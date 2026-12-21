@@ -1303,9 +1303,9 @@ const VIBE_BASE = {
 };
 
 const VIBE_BLEND = {
-  POP:  { up: 'DRIFTING TO THE REPLAY BUTTON', down: 'FRESH, BUT NOT FLAWLESS' },
-  MOP:  { up: 'LEANING TOWARD FRESHNESS', down: 'LEANING TOWARD SKIP-FRIENDLY' },
-  FLOP: { up: 'LEANING TOWARD NGNT', down: 'VERGING ON ARRGH!..' },
+  POP:  { up: 'DRIFTING TO THE REPLAY BUTTON', down: 'REALLY FRESH BUT NOT ON REPEAT YET' },
+  MOP:  { up: 'FRESHNESS IS CREEPING IN QUIETLY', down: 'DRIFTING TO THE SKIP BUTTON ' },
+  FLOP: { up: 'SKIP BUTTON GETS A BREAK', down: 'AIN\'T HOPELESS YET' },
 };
 
 // Пороги уровней TOP (по максимальному баллу) и STOP (по минимальному баллу)
@@ -1326,7 +1326,7 @@ const getVibeCaption = (label, stat) => {
   if (label === 'STOP') {
     if (minScore !== null && minScore < 1e-9) return ['COMPLETELY ARRGH!...'];
     if (minScore !== null && minScore < VIBE_STOP_ARRGH_MAX) return ['ARRGH!...'];
-    return ["AIN'T HOPELESS YET"];
+    return ["VERGING ON ARRGH!.."];
   }
 
   const base = VIBE_BASE[label];
