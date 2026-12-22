@@ -14,7 +14,7 @@ const SEASON_COLORS = {
 const REGULAR_COLORS = {
   TOP:  { bgColor: "#0d634b", rowBgColor: "#8ee6ce", listBgColor: "#083b2d" },
   POP:  { bgColor: "#88b407", rowBgColor: "#daeea0", listBgColor: "#526c04" },
-  MOP:  { bgColor: "#F59E0B", rowBgColor: "#fad38f", listBgColor: "#c98208" },
+  MOP:  { bgColor: "#F59E0B", rowBgColor: "#fad38f", listBgColor: "#7f5305" },
   FLOP: { bgColor: "#c2571a", rowBgColor: "#f0b48f", listBgColor: "#743410" },
   STOP: { bgColor: "#e75151", rowBgColor: "#f49494", listBgColor: "#8b3131" },
 };
