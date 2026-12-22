@@ -1,7 +1,7 @@
 import React, { useMemo, useId, useRef, useState } from 'react';
 import { Star, TrendingUp, Minus, TrendingDown, XCircle, Plus, X, Edit2, Trash2, AlertTriangle, Crown, Pencil, Check, ListOrdered, Snowflake, Medal, Award, ChevronDown } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Sector } from 'recharts';
-import { toPng } from 'html-to-image';
+import { toCanvas } from 'html-to-image';
 
 const SEASON_COLORS = {
   TOP:  { bgColor: "#0b6b3a", rowBgColor: "#8fe6b4", listBgColor: "#074023" },
@@ -125,6 +125,7 @@ const useAppFont = () => {
 const EXPORT_TARGET_WIDTH = 3840;
 const EXPORT_MAX_PIXELS = 80_000_000;
 const EXPORT_MAX_SIDE = 16384;
+const EXPORT_JPEG_QUALITY = 1;
 
 const getExportPixelRatio = (element) => {
   const w = Math.max(1, element.offsetWidth);
@@ -134,6 +135,15 @@ const getExportPixelRatio = (element) => {
   const bySide = EXPORT_MAX_SIDE / Math.max(w, h);
   return Math.max(1, Math.min(byWidth, byArea, bySide));
 };
+
+const canvasToJpegBlob = (canvas) =>
+  new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('JPEG encoding failed'))),
+      'image/jpeg',
+      EXPORT_JPEG_QUALITY
+    );
+  });
 
 const exportElement = async (ref, fileName) => {
   if (!ref.current) return;
@@ -146,13 +156,20 @@ const exportElement = async (ref, fileName) => {
       ]).catch(() => {});
     }
     if (document.fonts?.ready) await document.fonts.ready;
-    const dataUrl = await toPng(ref.current, {
-      quality: 1, pixelRatio: getExportPixelRatio(ref.current), backgroundColor: '#000000', cacheBust: true, skipFonts: false,
+    const canvas = await toCanvas(ref.current, {
+      pixelRatio: getExportPixelRatio(ref.current),
+      backgroundColor: '#000000',
+      cacheBust: true,
+      skipFonts: false,
+      style: { margin: '0' },
     });
+    const blob = await canvasToJpegBlob(canvas);
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.download = `${fileName}.png`;
-    link.href = dataUrl;
+    link.download = `${fileName}.jpg`;
+    link.href = url;
     link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (err) {
     console.error('Export failed', err);
   }
