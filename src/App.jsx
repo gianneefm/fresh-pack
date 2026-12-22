@@ -46,8 +46,9 @@ const getRankLabel = (score, isNA) => isNA ? "N/A" : score >= 4.5 ? "TOP" : scor
 const getTierAccent = (tier) => interpolateColor(tier.bgColor, tier.rowBgColor, 0.5);
 
 const APP_FONT_FAMILY = "'Inter', sans-serif";
+const DISPLAY_FONT_FAMILY = "'Orbitron', sans-serif";
 const FONT_LINK_ID = 'app-inter-font';
-const FONT_HREF = 'https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap';
+const FONT_HREF = 'https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Orbitron:wght@400..900&display=swap';
 
 const META_TITLE_WEIGHT = 900;
 const META_ARTIST_WEIGHT = 500;
@@ -82,11 +83,15 @@ const DEFAULT_RELEASE_TYPE = 'LP';
 const isValidReleaseType = (value) => RELEASE_TYPES.some(t => t.value === value);
 const getTypeSuffix = (type) => RELEASE_TYPES.find(t => t.value === type)?.suffix ?? null;
 
+// .font-orbitron должен идти после правила с .font-sans, чтобы перебивать его
 const FONT_CSS = `
-  :root { --app-font: ${APP_FONT_FAMILY}; --header-date-size: 1.125rem; }
+  :root { --app-font: ${APP_FONT_FAMILY}; --display-font: ${DISPLAY_FONT_FAMILY}; --header-date-size: 1.125rem; }
   @media (min-width: 640px) { :root { --header-date-size: 1.5rem; } }
   html, body, #root, button, input, textarea, select, .font-sans, svg text, svg tspan {
     font-family: var(--app-font) !important;
+  }
+  .font-orbitron, svg text.font-orbitron, svg text.font-orbitron tspan {
+    font-family: var(--display-font) !important;
   }
   input.meta-input, select.meta-input {
     font-family: var(--app-font) !important;
@@ -106,7 +111,11 @@ const FONT_CSS = `
 
 const useAppFont = () => {
   React.useEffect(() => {
-    if (document.getElementById(FONT_LINK_ID)) return;
+    const existing = document.getElementById(FONT_LINK_ID);
+    if (existing) {
+      if (existing.getAttribute('href') !== FONT_HREF) existing.setAttribute('href', FONT_HREF);
+      return;
+    }
     const preconnect1 = document.createElement('link');
     preconnect1.rel = 'preconnect';
     preconnect1.href = 'https://fonts.googleapis.com';
@@ -153,6 +162,9 @@ const exportElement = async (ref, fileName) => {
         document.fonts.load("900 1em 'Inter'", 'AaБб'),
         document.fonts.load("500 1em 'Inter'", 'AaБб'),
         document.fonts.load("400 1em 'Inter'", 'AaБб'),
+        document.fonts.load("900 1em 'Orbitron'", 'Aa0'),
+        document.fonts.load("800 1em 'Orbitron'", 'Aa0'),
+        document.fonts.load("700 1em 'Orbitron'", 'Aa0'),
       ]).catch(() => {});
     }
     if (document.fonts?.ready) await document.fonts.ready;
@@ -1083,7 +1095,7 @@ const ReleaseItem = ({ title, artist, type, score, coverLink, medal = null, onCl
             style={m ? { background: m.gradient } : undefined}
           >
             <span
-              className={`font-sans font-extrabold tracking-tighter ${m ? m.badgeText : 'text-[9px]'}`}
+              className={`font-orbitron font-extrabold tracking-tighter ${m ? m.badgeText : 'text-[9px]'}`}
               style={{ color: m ? m.scoreColor : color }}
             >{scoreText}</span>
           </div>
@@ -1150,7 +1162,7 @@ const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColo
           <div className={`flex flex-col items-center justify-center py-6 sm:py-0 sm:w-28 md:w-32 flex-shrink-0 gap-1 ${textColorClass} shadow-xl ${isNop ? '' : 'cursor-pointer hover:brightness-110'}`}
                onClick={isNop ? undefined : () => exportElement(rowRef, `Tier-${label}`)} style={{ background: `${bgColor}` }}>
             {Icon && <Icon className="size-6 sm:size-7 opacity-90" />}
-            <h2 className="text-xl md:text-2xl font-black uppercase tracking-tighter text-center leading-none">{label}</h2>
+            <h2 className="font-orbitron text-xl md:text-2xl font-black uppercase tracking-tighter text-center leading-none">{label}</h2>
           </div>
           <div className="flex flex-wrap justify-center p-4 gap-3 flex-grow min-h-44 cursor-crosshair relative" onClick={(e) => { if (e.target === e.currentTarget || e.target.id === 'empty-slot') onRowClick(); }}>
             {releases.length ? releaseNodes : <div id="empty-slot" className="flex items-center justify-center w-full h-36 border-2 border-dashed border-gray-400/40 rounded-xl px-4 text-center text-gray-500/80 font-black uppercase text-xs tracking-widest">NO SUCH RELEASES</div>}
@@ -1160,7 +1172,7 @@ const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColo
       </div>
       {!isNop && (
         <RankFooter neonEnabled={neonEnabled} avgScore={avg} isNAState={!releases.length} tierRatio={tierRatio} tierLabel={label} computedColor={computedColor} emptyColor={emptyColor}
-                    labelText={<div className="flex flex-col items-start uppercase font-black tracking-widest text-sm leading-tight"><span style={{ color: computedColor }}>{label}</span><span className="text-gray-400">RATIO</span></div>} />
+                    labelText={<div className="flex flex-col items-start uppercase font-black tracking-widest text-sm leading-tight"><span className="font-orbitron" style={{ color: computedColor }}>{label}</span><span className="text-gray-400">RATIO</span></div>} />
       )}
     </section>
   );
@@ -1282,7 +1294,9 @@ const getVibeCaption = (label, stat) => {
   return blend ? [blend] : base;
 };
 
-const VIBE_CAPTION_FONT_SIZE = 'clamp(1rem, 5.4vw, 1.875rem)';
+// Orbitron шире Inter, поэтому размеры подписи немного меньше прежних
+const VIBE_CAPTION_FONT_SIZE = 'clamp(0.875rem, 4.4vw, 1.5rem)';
+const VIBE_SUBTEXT_FONT_SIZE = '0.625rem';
 
 const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, dominantColor, dominantStat, tierBase, tierStats }) => {
   const footerRef = useRef(null);
@@ -1364,7 +1378,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
     const radius = (innerRadius + outerRadius) / 2;
     const x = cx + radius * Math.cos(-midAngle * RADIAN);
     const y = cy + radius * Math.sin(-midAngle * RADIAN);
-    const baseFontSize = activeCount > 3 ? 9 : 11;
+    const baseFontSize = activeCount > 3 ? 8 : 10;
     const isOneLine = tierRatio <= 10;
     const rotationAngle = isOneLine ? -midAngle : 0;
     return (
@@ -1372,7 +1386,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
         <text
           x={0} y={0} fill={labelColor} textAnchor="middle" dominantBaseline="central"
           transform={`rotate(${rotationAngle})`}
-          className="font-sans font-black uppercase tracking-tighter pointer-events-none"
+          className="font-orbitron font-black uppercase tracking-tighter pointer-events-none"
           style={{ fontSize: `${baseFontSize}px` }}
         >
           {isOneLine ? (
@@ -1406,8 +1420,8 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
             </ResponsiveContainer>
             {!isNAState && activeCount === 1 && (
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10 text-center">
-                <h2 className="text-4xl sm:text-6xl font-black uppercase tracking-tighter leading-none" style={{ color: finalPieData[0].fill }}>{finalPieData[0].name}</h2>
-                <span className="text-xl sm:text-2xl font-black text-white/80 tracking-widest mt-1">100%</span>
+                <h2 className="font-orbitron text-4xl sm:text-6xl font-black uppercase tracking-tighter leading-none" style={{ color: finalPieData[0].fill }}>{finalPieData[0].name}</h2>
+                <span className="font-orbitron text-xl sm:text-2xl font-black text-white/80 tracking-widest mt-1">100%</span>
               </div>
             )}
           </div>
@@ -1417,17 +1431,17 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
               <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.25em] text-gray-500 whitespace-nowrap">VIBE OF</span>
               <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.15em] sm:tracking-[0.25em] text-gray-500 whitespace-nowrap">THE WEEK:</span>
             </div>
-            <div className="flex flex-col items-start min-w-0 leading-[1.05]">
+            <div className="flex flex-col items-start min-w-0 leading-[1.15]">
               {captionLines.map((line, idx) => {
                 const isSubtext = line.includes('(');
                 return (
                   <span
                     key={idx}
-                    className="font-black uppercase break-words"
+                    className="font-orbitron font-black uppercase break-words"
                     style={{
                       color: captionColor,
                       letterSpacing: CAPTION_LETTER_SPACING,
-                      fontSize: isSubtext ? '0.75rem' : VIBE_CAPTION_FONT_SIZE,
+                      fontSize: isSubtext ? VIBE_SUBTEXT_FONT_SIZE : VIBE_CAPTION_FONT_SIZE,
                       marginTop: isSubtext ? '0.25rem' : undefined,
                       textWrap: 'balance',
                     }}
@@ -1445,9 +1459,9 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
               <div className="relative">
                 <GradientStar percentage={100} score={avgScore} sizeClass="size-[3.75rem]" isNA={isNAState} customGradientStops={customGradientStops} starColor={isNAState ? '#647280' : dominantColor} onStarClick={() => exportElement(footerRef, 'Main-Rank')} />
               </div>
-              {!isNAState && <span className="text-2xl sm:text-4xl font-black tracking-tighter leading-none" style={{ backgroundImage: textGradientStyle, color: customGradientStops ? 'transparent' : dominantColor, WebkitBackgroundClip: customGradientStops ? 'text' : 'border-box', backgroundClip: customGradientStops ? 'text' : 'border-box' }}>{formatScore(avgScore)}</span>}
+              {!isNAState && <span className="font-orbitron text-2xl sm:text-4xl font-black tracking-tighter leading-none" style={{ backgroundImage: textGradientStyle, color: customGradientStops ? 'transparent' : dominantColor, WebkitBackgroundClip: customGradientStops ? 'text' : 'border-box', backgroundClip: customGradientStops ? 'text' : 'border-box' }}>{formatScore(avgScore)}</span>}
             </div>
-            <span className="text-5xl sm:text-9xl font-black uppercase tracking-tighter" style={{ backgroundImage: reverseRankLabelGradient !== 'none' ? reverseRankLabelGradient : 'none', WebkitBackgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', backgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', color: isNAState ? '#4B5563' : (reverseRankLabelGradient !== 'none' ? 'transparent' : dominantColor) }}>{getRankLabel(avgScore, isNAState)}</span>
+            <span className="font-orbitron text-5xl sm:text-7xl md:text-8xl font-black uppercase tracking-tighter" style={{ backgroundImage: reverseRankLabelGradient !== 'none' ? reverseRankLabelGradient : 'none', WebkitBackgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', backgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', color: isNAState ? '#4B5563' : (reverseRankLabelGradient !== 'none' ? 'transparent' : dominantColor) }}>{getRankLabel(avgScore, isNAState)}</span>
           </div>
         </div>
       </div>
