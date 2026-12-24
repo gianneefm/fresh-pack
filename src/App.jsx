@@ -83,14 +83,6 @@ const DEFAULT_RELEASE_TYPE = 'LP';
 const isValidReleaseType = (value) => RELEASE_TYPES.some(t => t.value === value);
 const getTypeSuffix = (type) => RELEASE_TYPES.find(t => t.value === type)?.suffix ?? null;
 
-const TEXTURE_IMAGE = 'linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px)';
-const TEXTURE_SIZE = '28px 28px';
-const TEXTURE_STYLE = {
-  backgroundImage: TEXTURE_IMAGE,
-  backgroundSize: TEXTURE_SIZE,
-  backgroundPosition: 'center top',
-};
-
 const FONT_CSS = `
   :root { --app-font: ${APP_FONT_FAMILY}; --display-font: ${APP_DISPLAY_FONT_FAMILY}; --header-date-size: 1.125rem; }
   @media (min-width: 640px) { :root { --header-date-size: 1.5rem; } }
@@ -102,14 +94,6 @@ const FONT_CSS = `
   }
   svg text.font-display, svg tspan.font-display {
     font-family: var(--display-font) !important;
-  }
-  .recharts-surface {
-    overflow: visible;
-  }
-  .bg-texture {
-    background-image: ${TEXTURE_IMAGE};
-    background-size: ${TEXTURE_SIZE};
-    background-position: center top;
   }
   input.meta-input, select.meta-input {
     font-family: var(--app-font) !important;
@@ -186,7 +170,7 @@ const exportElement = async (ref, fileName) => {
       backgroundColor: '#000000',
       cacheBust: true,
       skipFonts: false,
-      style: { margin: '0', ...TEXTURE_STYLE },
+      style: { margin: '0' },
     });
     const blob = await canvasToJpegBlob(canvas);
     const url = URL.createObjectURL(blob);
@@ -1061,93 +1045,6 @@ const SIMPLE_FRAME = {
   innerRadius: `${SIMPLE_FRAME_OUTER_RADIUS_PX - SIMPLE_FRAME_WIDTH_PX}px`,
 };
 
-const rgbToHsl = (r, g, b) => {
-  const rn = r / 255, gn = g / 255, bn = b / 255;
-  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
-  const l = (max + min) / 2;
-  let h = 0, s = 0;
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    switch (max) {
-      case rn: h = (gn - bn) / d + (gn < bn ? 6 : 0); break;
-      case gn: h = (bn - rn) / d + 2; break;
-      default: h = (rn - gn) / d + 4; break;
-    }
-    h *= 60;
-  }
-  return { h, s: s * 100, l: l * 100 };
-};
-
-const COVER_SAMPLE_SIZE = 32;
-const COVER_HUE_BUCKETS = 12;
-const COVER_FALLBACK_COLOR = '#d4d4d8';
-const COVER_FRAME_LIGHTNESS = 58;
-const COVER_GLOW_ALPHA = 0.55;
-const COVER_GLOW_BLUR_PX = 14;
-const dominantColorCache = new Map();
-
-const extractDominantColor = (src) => new Promise((resolve) => {
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = COVER_SAMPLE_SIZE;
-      canvas.height = COVER_SAMPLE_SIZE;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, COVER_SAMPLE_SIZE, COVER_SAMPLE_SIZE);
-      const { data } = ctx.getImageData(0, 0, COVER_SAMPLE_SIZE, COVER_SAMPLE_SIZE);
-      const buckets = Array.from({ length: COVER_HUE_BUCKETS }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] < 128) continue;
-        const { h, s, l } = rgbToHsl(data[i], data[i + 1], data[i + 2]);
-        const weight = (s / 100) * (1 - Math.abs((2 * l) / 100 - 1));
-        if (weight < 0.04) continue;
-        const bucket = buckets[Math.floor(h / (360 / COVER_HUE_BUCKETS)) % COVER_HUE_BUCKETS];
-        bucket.w += weight;
-        bucket.r += data[i] * weight;
-        bucket.g += data[i + 1] * weight;
-        bucket.b += data[i + 2] * weight;
-      }
-      const best = buckets.reduce((p, c) => (c.w > p.w ? c : p), { w: 0 });
-      if (best.w <= 0) {
-        resolve(COVER_FALLBACK_COLOR);
-        return;
-      }
-      const { h, s } = rgbToHsl(best.r / best.w, best.g / best.w, best.b / best.w);
-      resolve(hslToHex(h, clamp(s, 60, 95), COVER_FRAME_LIGHTNESS));
-    } catch (err) {
-      resolve(null);
-    }
-  };
-  img.onerror = () => resolve(null);
-  img.src = src;
-});
-
-const useDominantColor = (src) => {
-  const [color, setColor] = useState(() => (src ? dominantColorCache.get(src) ?? null : null));
-
-  React.useEffect(() => {
-    if (!src) {
-      setColor(null);
-      return undefined;
-    }
-    if (dominantColorCache.has(src)) {
-      setColor(dominantColorCache.get(src));
-      return undefined;
-    }
-    let cancelled = false;
-    extractDominantColor(src).then(result => {
-      dominantColorCache.set(src, result);
-      if (!cancelled) setColor(result);
-    });
-    return () => { cancelled = true; };
-  }, [src]);
-
-  return color;
-};
-
 const ReleaseItem = ({ title, artist, type, score, coverLink, medal = null, onClick }) => {
   const hasScore = score !== null && score !== undefined;
   const medalKey = isPerfectScore(score) ? 'gold' : medal;
@@ -1155,16 +1052,13 @@ const ReleaseItem = ({ title, artist, type, score, coverLink, medal = null, onCl
   const color = hasScore && !m ? getRatingColor(score) : undefined;
   const scoreText = hasScore ? formatScore(score) : '';
   const typeSuffix = getTypeSuffix(type);
-  const coverColor = useDominantColor(coverLink);
 
   const outerStyle = m
     ? { background: m.gradient, padding: m.frameWidth, boxShadow: `0 0 22px ${m.glow}` }
     : {
-        background: coverColor || SIMPLE_FRAME.background,
+        background: SIMPLE_FRAME.background,
         padding: SIMPLE_FRAME.padding,
-        boxShadow: coverColor
-          ? `0 0 ${COVER_GLOW_BLUR_PX}px ${hexToRgba(coverColor, COVER_GLOW_ALPHA)}, ${SIMPLE_FRAME.boxShadow}`
-          : SIMPLE_FRAME.boxShadow,
+        boxShadow: SIMPLE_FRAME.boxShadow,
         borderRadius: SIMPLE_FRAME.outerRadius,
       };
 
@@ -1224,23 +1118,11 @@ const ReleaseItem = ({ title, artist, type, score, coverLink, medal = null, onCl
   );
 };
 
-const TierDivider = ({ from, to }) => (
-  <div
-    aria-hidden="true"
-    className="h-0.5 mx-6 rounded-full"
-    style={{
-      marginTop: '-1.5rem',
-      background: `linear-gradient(to right, transparent 0%, ${from} 25%, ${to} 75%, transparent 100%)`,
-      boxShadow: `0 0 10px ${hexToRgba(from, 0.35)}`,
-      opacity: 0.8,
-    }}
-  />
-);
-
-const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColorClass, isNop = false, neonEnabled = true, enhanced = false, releases, computedColor, emptyColor, tierRatio, onRowClick, onReleaseClick }) => {
+const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColorClass, isNop = false, neonEnabled = true, releases, computedColor, emptyColor, tierRatio, onRowClick, onReleaseClick }) => {
   const rowRef = useRef(null);
   const avg = releases.length ? releases.reduce((acc, r) => acc + (r.score ?? 0), 0) / releases.length : 0;
   const neonStyle = neonEnabled ? getNeonStyle(rowBgColor, bgColor, isNop ? 0.35 : 1) : {};
+
   const { goldCount, hasPodium } = getPodiumInfo(label, releases);
 
   const renderItem = (rel, medal = null) => (
@@ -1274,19 +1156,13 @@ const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColo
     <section ref={rowRef} className="-mx-4 px-4 pt-4 mb-8 last:mb-0 pb-8 font-sans">
       <div className="bg-black p-0.5 rounded-3xl">
         <div className={`flex flex-col sm:flex-row rounded-2xl overflow-hidden ${neonEnabled ? 'border-2' : 'border border-white/10 shadow-md'} relative group/row transition-all`} style={{ background: `${listBgColor ?? rowBgColor}`, ...neonStyle }}>
-          {enhanced && (
-            <div
-              className="absolute inset-x-0 top-0 h-28 pointer-events-none"
-              style={{ background: `linear-gradient(to bottom, ${hexToRgba(rowBgColor, 0.2)}, transparent)`, boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.22)' }}
-            />
-          )}
           <div className={`flex flex-col items-center justify-center py-6 sm:py-0 sm:w-28 md:w-32 flex-shrink-0 gap-1 ${textColorClass} shadow-xl ${isNop ? '' : 'cursor-pointer hover:brightness-110'}`}
                onClick={isNop ? undefined : () => exportElement(rowRef, `Tier-${label}`)} style={{ background: `${bgColor}` }}>
             {Icon && <Icon className="size-6 sm:size-7 opacity-90" />}
             <h2 className="font-display text-xl md:text-2xl font-black uppercase tracking-tighter text-center leading-none">{label}</h2>
           </div>
           <div className="flex flex-wrap justify-center p-4 gap-3 flex-grow min-h-44 cursor-crosshair relative" onClick={(e) => { if (e.target === e.currentTarget || e.target.id === 'empty-slot') onRowClick(); }}>
-            {releases.length ? releaseNodes : <div id="empty-slot" className="relative flex items-center justify-center w-full h-36 border-2 border-dashed border-gray-400/40 rounded-xl px-4 text-center text-gray-500/80 font-black uppercase text-xs tracking-widest">NO SUCH RELEASES</div>}
+            {releases.length ? releaseNodes : <div id="empty-slot" className="flex items-center justify-center w-full h-36 border-2 border-dashed border-gray-400/40 rounded-xl px-4 text-center text-gray-500/80 font-black uppercase text-xs tracking-widest">NO SUCH RELEASES</div>}
             <div className="absolute inset-0 bg-white/5 opacity-0 group-hover/row:opacity-100 pointer-events-none flex items-center justify-center transition-opacity"><Plus className="text-white/20" size={48} /></div>
           </div>
         </div>
@@ -1371,18 +1247,13 @@ const RankFooter = ({ avgScore, isNAState, tierRatio, tierLabel, labelText, comp
   );
 };
 
-const DOMINANT_GROW = 6;
-const DOMINANT_ARC_GAP = 2;
-const DOMINANT_ARC_WIDTH = 2.5;
-
 const ActiveSector = (props) => {
-  const { cx, cy, innerRadius, outerRadius, startAngle, endAngle, fill } = props;
-  const grownRadius = outerRadius + DOMINANT_GROW;
-  const sector = { cx, cy, startAngle, endAngle, fill };
+  const { cx, cy, midAngle, innerRadius, outerRadius, startAngle, endAngle, fill } = props;
+  const RADIAN = Math.PI / 180;
+  const nx = cx + 12 * Math.cos(-midAngle * RADIAN), ny = cy + 12 * Math.sin(-midAngle * RADIAN);
   return (
-    <g style={{ filter: `drop-shadow(0 0 6px ${hexToRgba(fill, 0.85)}) drop-shadow(0 0 16px ${hexToRgba(fill, 0.5)})` }}>
-      <Sector {...sector} innerRadius={innerRadius} outerRadius={grownRadius} />
-      <Sector {...sector} innerRadius={grownRadius + DOMINANT_ARC_GAP} outerRadius={grownRadius + DOMINANT_ARC_GAP + DOMINANT_ARC_WIDTH} />
+    <g transform={`translate(${nx - cx}, ${ny - cy})`}>
+      <Sector cx={cx} cy={cy} innerRadius={innerRadius} outerRadius={outerRadius} startAngle={startAngle} endAngle={endAngle} fill={fill} />
     </g>
   );
 };
@@ -1444,100 +1315,7 @@ const getVibeCaption = (label, stat) => {
 
 const VIBE_CAPTION_FONT_SIZE = 'clamp(1rem, 5.4vw, 1.875rem)';
 
-const computeGradientStops = (isNAState, tierStats, tierBase) => {
-  if (isNAState || !tierStats || tierStats.length === 0) return null;
-
-  let cumulativeOffset = 0;
-  const stops = [];
-  const orderedTierStats = tierBase.map(baseTier => tierStats.find(stat => stat.label === baseTier.label))
-                                  .filter(stat => stat !== undefined);
-
-  orderedTierStats.forEach((stat, index) => {
-    if (stat.ratio > 0) {
-      const color = stat.computedColor;
-      const offset = Math.min(100, cumulativeOffset * 100);
-      stops.push({ offset: Math.max(0, offset).toFixed(2), color: color });
-      if (index < orderedTierStats.length - 1) {
-        cumulativeOffset += stat.ratio;
-      }
-    }
-  });
-
-  if (stops.length === 0) return null;
-
-  if (cumulativeOffset < 1) {
-    stops.push({ offset: "100.00", color: stops[stops.length - 1].color });
-  }
-
-  if (parseFloat(stops[0].offset) > 0) {
-    stops.unshift({ offset: "0.00", color: stops[0].color });
-  }
-
-  if (stops.length === 1) {
-    stops.push({ offset: "100.00", color: stops[0].color });
-  }
-
-  return stops;
-};
-
-const SCALE_TIER_ORDER = ['STOP', 'FLOP', 'MOP', 'POP', 'TOP'];
-const SCALE_BOUNDARIES = [0, 1, 2.5, 3.75, 4.5];
-const SCALE_RADIUS = 47;
-const SCALE_STROKE = 0.9;
-
-const scalePolar = (r, deg) => {
-  const rad = (deg * Math.PI) / 180;
-  return { x: 50 + r * Math.cos(rad), y: 50 + r * Math.sin(rad) };
-};
-
-const scoreToAngle = (value) => -90 + (clamp(value, 0, 5) / 5) * 360;
-
-const scaleArcPath = (r, a0, a1) => {
-  const start = scalePolar(r, a0);
-  const end = scalePolar(r, a1);
-  const large = a1 - a0 > 180 ? 1 : 0;
-  return `M ${start.x.toFixed(3)} ${start.y.toFixed(3)} A ${r} ${r} 0 ${large} 1 ${end.x.toFixed(3)} ${end.y.toFixed(3)}`;
-};
-
-const WeekScale = ({ score }) => {
-  const hasScore = score !== null && score !== undefined;
-  const marker = hasScore ? scalePolar(SCALE_RADIUS, scoreToAngle(score)) : null;
-  return (
-    <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100">
-      {SCALE_TIER_ORDER.map(label => {
-        const [min, max] = tierScoreRanges[label];
-        const color = getTierColor(label);
-        const filledEnd = hasScore ? clamp(score, min, max) : min;
-        const a0 = scoreToAngle(min);
-        const a1 = scoreToAngle(max);
-        const aFilled = scoreToAngle(filledEnd);
-        return (
-          <g key={label} fill="none" strokeWidth={SCALE_STROKE}>
-            <path d={scaleArcPath(SCALE_RADIUS, a0, a1)} stroke={color} strokeOpacity="0.28" />
-            {aFilled > a0 + 0.01 && <path d={scaleArcPath(SCALE_RADIUS, a0, aFilled)} stroke={color} />}
-          </g>
-        );
-      })}
-      {SCALE_BOUNDARIES.map(value => {
-        const angle = scoreToAngle(value);
-        const inner = scalePolar(SCALE_RADIUS - 2.2, angle);
-        const outer = scalePolar(SCALE_RADIUS + 2.2, angle);
-        return (
-          <line key={value} x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y} stroke="rgba(255, 255, 255, 0.45)" strokeWidth="0.35" />
-        );
-      })}
-      {marker && <circle cx={marker.x} cy={marker.y} r="1.7" fill="#ffffff" stroke="#000000" strokeWidth="0.5" />}
-    </svg>
-  );
-};
-
-const OUTSIDE_LABEL_MAX_PERCENT = 10;
-const OUTSIDE_LABEL_MIN_PERCENT = 2;
-const OUTSIDE_LABEL_ELBOW_PX = 6;
-const OUTSIDE_LABEL_TAIL_PX = 8;
-const OUTSIDE_LABEL_FONT_PX = 8;
-
-const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, dominantColor, dominantStat, tierBase, tierStats, enhanced = false }) => {
+const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, dominantColor, dominantStat, tierBase, tierStats }) => {
   const footerRef = useRef(null);
 
   const finalPieData = useMemo(() => {
@@ -1554,7 +1332,41 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
     return finalPieData.findIndex(d => d.name === dominantLabel);
   }, [finalPieData, dominantLabel, isNAState]);
 
-  const customGradientStops = useMemo(() => computeGradientStops(isNAState, tierStats, tierBase), [isNAState, tierStats, tierBase]);
+  const customGradientStops = useMemo(() => {
+    if (isNAState || !tierStats || tierStats.length === 0) return null;
+
+    let cumulativeOffset = 0;
+    const stops = [];
+    const orderedTierStats = tierBase.map(baseTier => tierStats.find(stat => stat.label === baseTier.label))
+                                    .filter(stat => stat !== undefined);
+
+    orderedTierStats.forEach((stat, index) => {
+      if (stat.ratio > 0) {
+        const color = stat.computedColor;
+        const offset = Math.min(100, cumulativeOffset * 100);
+        stops.push({ offset: Math.max(0, offset).toFixed(2), color: color });
+        if (index < orderedTierStats.length - 1) {
+          cumulativeOffset += stat.ratio;
+        }
+      }
+    });
+
+    if (stops.length === 0) return null;
+
+    if (cumulativeOffset < 1) {
+      stops.push({ offset: "100.00", color: stops[stops.length - 1].color });
+    }
+
+    if (parseFloat(stops[0].offset) > 0) {
+      stops.unshift({ offset: "0.00", color: stops[0].color });
+    }
+
+    if (stops.length === 1) {
+      stops.push({ offset: "100.00", color: stops[0].color });
+    }
+
+    return stops;
+  }, [isNAState, tierStats, tierBase]);
 
   const textGradientStyle = useMemo(() => {
     if (!customGradientStops) return 'none';
@@ -1578,33 +1390,6 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
     if (isNAState || (activeCount === 1 && !isNAState)) return null;
     const midAngle = (startAngle + endAngle) / 2;
     const tierRatio = percent * 100;
-    if (enhanced && tierRatio < OUTSIDE_LABEL_MAX_PERCENT) {
-      if (tierRatio < OUTSIDE_LABEL_MIN_PERCENT) return null;
-      const cosA = Math.cos(-midAngle * RADIAN);
-      const sinA = Math.sin(-midAngle * RADIAN);
-      const dominantExtra = name === dominantLabel ? DOMINANT_GROW + DOMINANT_ARC_GAP + DOMINANT_ARC_WIDTH : 0;
-      const edge = outerRadius + dominantExtra + 2;
-      const elbowRadius = cx + OUTSIDE_LABEL_ELBOW_PX;
-      const side = cosA >= 0 ? 1 : -1;
-      const start = { x: cx + edge * cosA, y: cy + edge * sinA };
-      const elbow = { x: cx + elbowRadius * cosA, y: cy + elbowRadius * sinA };
-      const tail = { x: elbow.x + side * OUTSIDE_LABEL_TAIL_PX, y: elbow.y };
-      const textX = tail.x + side * 3;
-      return (
-        <g>
-          <polyline points={`${start.x},${start.y} ${elbow.x},${elbow.y} ${tail.x},${tail.y}`} fill="none" stroke={fill} strokeWidth="1" strokeOpacity="0.85" />
-          <circle cx={start.x} cy={start.y} r="1.6" fill={fill} />
-          <text
-            x={textX} y={tail.y} textAnchor={side === 1 ? 'start' : 'end'} dominantBaseline="central"
-            className="font-sans font-black uppercase tracking-tighter pointer-events-none"
-            style={{ fontSize: `${OUTSIDE_LABEL_FONT_PX}px` }}
-          >
-            <tspan className="font-display" x={textX} dy="-0.6em" style={{ fill }}>{name}</tspan>
-            <tspan x={textX} dy="1.2em" style={{ fill: 'rgba(255, 255, 255, 0.75)' }}>{`${tierRatio.toFixed(1)}%`}</tspan>
-          </text>
-        </g>
-      );
-    }
     if (tierRatio < 5) return null;
     const labelColor = getLabelColor(fill || '#000000');
     const radius = (innerRadius + outerRadius) / 2;
@@ -1639,36 +1424,23 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
   const captionColor = dominantColor;
 
   return (
-    <footer ref={footerRef} className="mt-12 w-full flex flex-col items-center justify-center select-none overflow-hidden mb-12 font-sans">
-      <div className="w-full px-4 sm:px-10 flex flex-col items-center pb-12">
+    <footer ref={footerRef} className="mt-12 w-full flex flex-col items-center justify-center select-none overflow-hidden mb-12 font-sans bg-black">
+      <div className="w-full px-4 sm:px-10 flex flex-col items-center min-h-[620px]">
         <div className="w-full flex flex-col items-center pt-8">
           <div className="w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 relative">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={finalPieData} innerRadius="52%" outerRadius="80%" paddingAngle={activeCount > 1 ? 1.5 : 0} dataKey="value" label={renderCustomizedLabel} labelLine={false} stroke="none" activeIndex={filteredActiveIndex} activeShape={ActiveSector}>
+                <Pie data={finalPieData} innerRadius={0} outerRadius="80%" dataKey="value" label={renderCustomizedLabel} labelLine={false} stroke="none" activeIndex={filteredActiveIndex} activeShape={ActiveSector}>
                   {finalPieData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.fill} stroke="none" />)}
                 </Pie>
               </PieChart>
             </ResponsiveContainer>
-            <WeekScale score={isNAState ? null : avgScore} />
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10 text-center">
-              <span className="text-[7px] sm:text-[9px] md:text-[10px] font-black uppercase tracking-[0.25em] leading-none mb-1 sm:mb-1.5" style={{ color: isNAState ? '#4B5563' : '#6b7280' }}>Pack Verdict</span>
-              <div className="grid items-center justify-items-center gap-x-1.5 sm:gap-x-2 gap-y-1" style={{ gridTemplateColumns: 'auto auto' }}>
-                <div className="pointer-events-auto">
-                  <GradientStar percentage={100} score={avgScore} sizeClass="size-8 sm:size-10 md:size-12" isNA={isNAState} customGradientStops={customGradientStops} starColor={isNAState ? '#647280' : dominantColor} onStarClick={() => exportElement(footerRef, 'Main-Rank')} />
-                </div>
-                <span
-                  className="font-display text-xl sm:text-3xl md:text-4xl font-black uppercase tracking-tighter leading-none"
-                  style={{ backgroundImage: reverseRankLabelGradient !== 'none' ? reverseRankLabelGradient : 'none', WebkitBackgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', backgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', color: isNAState ? '#4B5563' : (reverseRankLabelGradient !== 'none' ? 'transparent' : dominantColor) }}
-                >{getRankLabel(avgScore, isNAState)}</span>
-                {!isNAState && (
-                  <span
-                    className="font-display text-[10px] sm:text-sm md:text-base font-black tracking-tighter leading-none"
-                    style={{ backgroundImage: textGradientStyle, color: customGradientStops ? 'transparent' : dominantColor, WebkitBackgroundClip: customGradientStops ? 'text' : 'border-box', backgroundClip: customGradientStops ? 'text' : 'border-box' }}
-                  >{formatScore(avgScore)}</span>
-                )}
+            {!isNAState && activeCount === 1 && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10 text-center">
+                <h2 className="font-display text-4xl sm:text-6xl font-black uppercase tracking-tighter leading-none" style={{ color: finalPieData[0].fill }}>{finalPieData[0].name}</h2>
+                <span className="text-xl sm:text-2xl font-black text-white/80 tracking-widest mt-1">100%</span>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="mt-12 mb-10 w-full flex flex-row items-center gap-3 sm:gap-4 justify-center px-0 sm:px-4 sm:pl-12">
@@ -1697,7 +1469,18 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
           </div>
         </div>
 
-
+        <div className="pb-16 flex flex-col items-center w-full">
+          <span className="text-xl sm:text-2xl font-black uppercase tracking-widest mb-4" style={{ color: isNAState ? '#4B5563' : 'rgb(55, 65, 81)' }}>Week Rank</span>
+          <div className="flex flex-row items-center gap-6 sm:gap-12">
+            <div className="flex flex-col items-center gap-2">
+              <div className="relative">
+                <GradientStar percentage={100} score={avgScore} sizeClass="size-[3.75rem]" isNA={isNAState} customGradientStops={customGradientStops} starColor={isNAState ? '#647280' : dominantColor} onStarClick={() => exportElement(footerRef, 'Main-Rank')} />
+              </div>
+              {!isNAState && <span className="font-display text-2xl sm:text-4xl font-black tracking-tighter leading-none" style={{ backgroundImage: textGradientStyle, color: customGradientStops ? 'transparent' : dominantColor, WebkitBackgroundClip: customGradientStops ? 'text' : 'border-box', backgroundClip: customGradientStops ? 'text' : 'border-box' }}>{formatScore(avgScore)}</span>}
+            </div>
+            <span className="font-display text-5xl sm:text-9xl font-black uppercase tracking-tighter" style={{ backgroundImage: reverseRankLabelGradient !== 'none' ? reverseRankLabelGradient : 'none', WebkitBackgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', backgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', color: isNAState ? '#4B5563' : (reverseRankLabelGradient !== 'none' ? 'transparent' : dominantColor) }}>{getRankLabel(avgScore, isNAState)}</span>
+          </div>
+        </div>
       </div>
     </footer>
   );
@@ -1845,7 +1628,6 @@ const FreshPackOFlow = () => {
 
   const isSeason = isSeasonWeek(weekNumber);
   tierBase = buildTiers(isSeason ? SEASON_COLORS : REGULAR_COLORS);
-  const isRegularDesign = !isSeason;
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -2126,11 +1908,8 @@ const FreshPackOFlow = () => {
 
   if (!isLoaded) return <div className="min-h-screen bg-black" />;
 
-  const tierList = metrics.grouped.NOP.length ? [...tierBase, NOP_TIER] : tierBase;
-  const getDividerColor = (t) => (t.label === 'NOP' ? t.bgColor : metrics.colors[t.label]);
-
   return (
-    <div className="min-h-screen bg-black bg-texture text-white p-4 sm:p-8 font-sans">
+    <div className="min-h-screen bg-black text-white p-4 sm:p-8 font-sans">
       <style>{FONT_CSS}</style>
       <div className="max-w-5xl mx-auto">
         <Header {...weekInfo} showSeasonBadge={isSeason} onWeekChange={handleWeekChange} />
@@ -2167,30 +1946,25 @@ const FreshPackOFlow = () => {
         </div>
 
         <main className="space-y-4">
-          {tierList.map((t, i) => (
-            <React.Fragment key={t.label}>
-              <TierRow
-                {...t}
-                neonEnabled={isSeason}
-                enhanced={isRegularDesign}
-                releases={metrics.grouped[t.label]}
-                tierRatio={metrics.ratios[t.label]}
-                computedColor={metrics.colors[t.label]}
-                emptyColor={metrics.emptyColors[t.label]}
-                onRowClick={() => {
-                  setIsEditing(false);
-                  setSelectedRelease(null);
-                  setIsFormOpen(true);
-                }}
-                onReleaseClick={(rel) => {
-                  setSelectedRelease(rel);
-                  setIsMenuOpen(true);
-                }}
-              />
-              {isRegularDesign && i < tierList.length - 1 && (
-                <TierDivider from={getDividerColor(t)} to={getDividerColor(tierList[i + 1])} />
-              )}
-            </React.Fragment>
+          {(metrics.grouped.NOP.length ? [...tierBase, NOP_TIER] : tierBase).map(t => (
+            <TierRow
+              key={t.label}
+              {...t}
+              releases={metrics.grouped[t.label]}
+              tierRatio={metrics.ratios[t.label]}
+              computedColor={metrics.colors[t.label]}
+              emptyColor={metrics.emptyColors[t.label]}
+              neonEnabled={isSeason}
+              onRowClick={() => {
+                setIsEditing(false);
+                setSelectedRelease(null);
+                setIsFormOpen(true);
+              }}
+              onReleaseClick={(rel) => {
+                setSelectedRelease(rel);
+                setIsMenuOpen(true);
+              }}
+            />
           ))}
         </main>
 
@@ -2203,7 +1977,6 @@ const FreshPackOFlow = () => {
           dominantStat={metrics.dominant}
           tierBase={tierBase}
           tierStats={metrics.tierStats}
-          enhanced={isRegularDesign}
         />
       </div>
 
