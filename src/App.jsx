@@ -1,4 +1,4 @@
-import React, { useMemo, useId, useRef, useState } from 'react';
+ import React, { useMemo, useId, useRef, useState } from 'react';
 import { Star, TrendingUp, Minus, TrendingDown, XCircle, Plus, X, Edit2, Trash2, AlertTriangle, Crown, Pencil, Check, ListOrdered, Snowflake, Medal, Award, ChevronDown } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Sector } from 'recharts';
 import { toCanvas } from 'html-to-image';
@@ -1627,7 +1627,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10 text-center">
               <span className="text-[8px] sm:text-[11px] md:text-xs font-black uppercase tracking-[0.25em] leading-none mb-1 sm:mb-1.5" style={{ color: isNAState ? '#4B5563' : '#6b7280' }}>Pack Verdict</span>
-              <div className="grid items-center justify-items-center gap-x-1.5 sm:gap-x-2 gap-y-1" style={{ gridTemplateColumns: 'auto auto' }}>
+              <div className="grid items-center justify-items-center gap-x-1.5 sm:gap-x-2 gap-y-2" style={{ gridTemplateColumns: 'auto auto' }}>
                 <div className="pointer-events-auto">
                   <GradientStar percentage={100} score={avgScore} sizeClass="size-10 sm:size-12 md:size-14" isNA={isNAState} customGradientStops={customGradientStops} starColor={isNAState ? '#647280' : dominantColor} onStarClick={() => exportElement(footerRef, 'Main-Rank')} />
                 </div>
