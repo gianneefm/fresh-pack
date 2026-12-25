@@ -1506,60 +1506,9 @@ const computeGradientStops = (isNAState, tierStats, tierBase) => {
   return stops;
 };
 
-const SCALE_TIER_ORDER = ['STOP', 'FLOP', 'MOP', 'POP', 'TOP'];
-const SCALE_BOUNDARIES = [0, 1, 2.5, 3.75, 4.5];
-const SCALE_RADIUS = 47;
-const SCALE_STROKE = 0.9;
-
-const scalePolar = (r, deg) => {
-  const rad = (deg * Math.PI) / 180;
-  return { x: 50 + r * Math.cos(rad), y: 50 + r * Math.sin(rad) };
-};
-
-const scoreToAngle = (value) => -90 + (clamp(value, 0, 5) / 5) * 360;
-
-const scaleArcPath = (r, a0, a1) => {
-  const start = scalePolar(r, a0);
-  const end = scalePolar(r, a1);
-  const large = a1 - a0 > 180 ? 1 : 0;
-  return `M ${start.x.toFixed(3)} ${start.y.toFixed(3)} A ${r} ${r} 0 ${large} 1 ${end.x.toFixed(3)} ${end.y.toFixed(3)}`;
-};
-
-const WeekScale = ({ score }) => {
-  const hasScore = score !== null && score !== undefined;
-  const marker = hasScore ? scalePolar(SCALE_RADIUS, scoreToAngle(score)) : null;
-  return (
-    <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100">
-      {SCALE_TIER_ORDER.map(label => {
-        const [min, max] = tierScoreRanges[label];
-        const color = getTierColor(label);
-        const filledEnd = hasScore ? clamp(score, min, max) : min;
-        const a0 = scoreToAngle(min);
-        const a1 = scoreToAngle(max);
-        const aFilled = scoreToAngle(filledEnd);
-        return (
-          <g key={label} fill="none" strokeWidth={SCALE_STROKE}>
-            <path d={scaleArcPath(SCALE_RADIUS, a0, a1)} stroke={color} strokeOpacity="0.28" />
-            {aFilled > a0 + 0.01 && <path d={scaleArcPath(SCALE_RADIUS, a0, aFilled)} stroke={color} />}
-          </g>
-        );
-      })}
-      {SCALE_BOUNDARIES.map(value => {
-        const angle = scoreToAngle(value);
-        const inner = scalePolar(SCALE_RADIUS - 2.2, angle);
-        const outer = scalePolar(SCALE_RADIUS + 2.2, angle);
-        return (
-          <line key={value} x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y} stroke="rgba(255, 255, 255, 0.45)" strokeWidth="0.35" />
-        );
-      })}
-      {marker && <circle cx={marker.x} cy={marker.y} r="1.7" fill="#ffffff" stroke="#000000" strokeWidth="0.5" />}
-    </svg>
-  );
-};
-
 const OUTSIDE_LABEL_MAX_PERCENT = 10;
 const OUTSIDE_LABEL_MIN_PERCENT = 2;
-const OUTSIDE_LABEL_ELBOW_PX = 6;
+const OUTSIDE_LABEL_ELBOW_PX = 12;
 const OUTSIDE_LABEL_TAIL_PX = 8;
 const OUTSIDE_LABEL_FONT_PX = 8;
 
@@ -1636,7 +1585,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
     const radius = (innerRadius + outerRadius) / 2;
     const x = cx + radius * Math.cos(-midAngle * RADIAN);
     const y = cy + radius * Math.sin(-midAngle * RADIAN);
-    const baseFontSize = activeCount > 3 ? 9 : 11;
+    const baseFontSize = activeCount > 3 ? 11 : 13;
     const isOneLine = tierRatio <= 10;
     const rotationAngle = isOneLine ? -midAngle : 0;
     return (
@@ -1671,25 +1620,24 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
           <div className="w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 relative">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={finalPieData} innerRadius="52%" outerRadius="80%" paddingAngle={activeCount > 1 ? 1.5 : 0} dataKey="value" label={renderCustomizedLabel} labelLine={false} stroke="none" activeIndex={filteredActiveIndex} activeShape={ActiveSector}>
+                <Pie data={finalPieData} innerRadius="63%" outerRadius="97%" paddingAngle={activeCount > 1 ? 1.5 : 0} dataKey="value" label={renderCustomizedLabel} labelLine={false} stroke="none" activeIndex={filteredActiveIndex} activeShape={ActiveSector}>
                   {finalPieData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.fill} stroke="none" />)}
                 </Pie>
               </PieChart>
             </ResponsiveContainer>
-            <WeekScale score={isNAState ? null : avgScore} />
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10 text-center">
-              <span className="text-[7px] sm:text-[9px] md:text-[10px] font-black uppercase tracking-[0.25em] leading-none mb-1 sm:mb-1.5" style={{ color: isNAState ? '#4B5563' : '#6b7280' }}>Pack Verdict</span>
+              <span className="text-[8px] sm:text-[11px] md:text-xs font-black uppercase tracking-[0.25em] leading-none mb-1 sm:mb-1.5" style={{ color: isNAState ? '#4B5563' : '#6b7280' }}>Pack Verdict</span>
               <div className="grid items-center justify-items-center gap-x-1.5 sm:gap-x-2 gap-y-1" style={{ gridTemplateColumns: 'auto auto' }}>
                 <div className="pointer-events-auto">
-                  <GradientStar percentage={100} score={avgScore} sizeClass="size-8 sm:size-10 md:size-12" isNA={isNAState} customGradientStops={customGradientStops} starColor={isNAState ? '#647280' : dominantColor} onStarClick={() => exportElement(footerRef, 'Main-Rank')} />
+                  <GradientStar percentage={100} score={avgScore} sizeClass="size-10 sm:size-12 md:size-14" isNA={isNAState} customGradientStops={customGradientStops} starColor={isNAState ? '#647280' : dominantColor} onStarClick={() => exportElement(footerRef, 'Main-Rank')} />
                 </div>
                 <span
-                  className="font-display text-xl sm:text-3xl md:text-4xl font-black uppercase tracking-tighter leading-none"
+                  className="font-display text-2xl sm:text-4xl md:text-[2.75rem] font-black uppercase tracking-tighter leading-none"
                   style={{ backgroundImage: reverseRankLabelGradient !== 'none' ? reverseRankLabelGradient : 'none', WebkitBackgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', backgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', color: isNAState ? '#4B5563' : (reverseRankLabelGradient !== 'none' ? 'transparent' : dominantColor) }}
                 >{getRankLabel(avgScore, isNAState)}</span>
                 {!isNAState && (
                   <span
-                    className="font-display text-[10px] sm:text-sm md:text-base font-black tracking-tighter leading-none"
+                    className="font-display text-xs sm:text-base md:text-xl font-black tracking-tighter leading-none"
                     style={{ backgroundImage: textGradientStyle, color: customGradientStops ? 'transparent' : dominantColor, WebkitBackgroundClip: customGradientStops ? 'text' : 'border-box', backgroundClip: customGradientStops ? 'text' : 'border-box' }}
                   >{formatScore(avgScore)}</span>
                 )}
