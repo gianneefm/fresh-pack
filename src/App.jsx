@@ -1520,67 +1520,23 @@ const computeGradientStops = (isNAState, tierStats, tierBase) => {
   return stops;
 };
 
-const SCALE_TIER_ORDER = ['STOP', 'FLOP', 'MOP', 'POP', 'TOP'];
-const SCALE_BOUNDARIES = [0, 1, 2.5, 3.75, 4.5];
-const SCALE_RADIUS = 47;
-const SCALE_STROKE = 0.9;
-
-const scalePolar = (r, deg) => {
-  const rad = (deg * Math.PI) / 180;
-  return { x: 50 + r * Math.cos(rad), y: 50 + r * Math.sin(rad) };
-};
-
-const scoreToAngle = (value) => -90 + (clamp(value, 0, 5) / 5) * 360;
-
-const scaleArcPath = (r, a0, a1) => {
-  const start = scalePolar(r, a0);
-  const end = scalePolar(r, a1);
-  const large = a1 - a0 > 180 ? 1 : 0;
-  return `M ${start.x.toFixed(3)} ${start.y.toFixed(3)} A ${r} ${r} 0 ${large} 1 ${end.x.toFixed(3)} ${end.y.toFixed(3)}`;
-};
-
-const WeekScale = ({ score }) => {
-  const hasScore = score !== null && score !== undefined;
-  const marker = hasScore ? scalePolar(SCALE_RADIUS, scoreToAngle(score)) : null;
-  return (
-    <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100">
-      {SCALE_TIER_ORDER.map(label => {
-        const [min, max] = tierScoreRanges[label];
-        const color = getTierColor(label);
-        const filledEnd = hasScore ? clamp(score, min, max) : min;
-        const a0 = scoreToAngle(min);
-        const a1 = scoreToAngle(max);
-        const aFilled = scoreToAngle(filledEnd);
-        return (
-          <g key={label} fill="none" strokeWidth={SCALE_STROKE}>
-            <path d={scaleArcPath(SCALE_RADIUS, a0, a1)} stroke={color} strokeOpacity="0.28" />
-            {aFilled > a0 + 0.01 && <path d={scaleArcPath(SCALE_RADIUS, a0, aFilled)} stroke={color} />}
-          </g>
-        );
-      })}
-      {SCALE_BOUNDARIES.map(value => {
-        const angle = scoreToAngle(value);
-        const inner = scalePolar(SCALE_RADIUS - 2.2, angle);
-        const outer = scalePolar(SCALE_RADIUS + 2.2, angle);
-        return (
-          <line key={value} x1={inner.x} y1={inner.y} x2={outer.x} y2={outer.y} stroke="rgba(255, 255, 255, 0.45)" strokeWidth="0.35" />
-        );
-      })}
-      {marker && <circle cx={marker.x} cy={marker.y} r="1.7" fill="#ffffff" stroke="#000000" strokeWidth="0.5" />}
-    </svg>
-  );
-};
-
 const OUTSIDE_LABEL_MAX_PERCENT = 10;
 const OUTSIDE_LABEL_MIN_PERCENT = 2;
 const OUTSIDE_LABEL_ELBOW_PX = 6;
 const OUTSIDE_LABEL_TAIL_PX = 8;
 const OUTSIDE_LABEL_FONT_PX = 8;
+const OUTSIDE_LABEL_WIDTH_PX = 34;
+// Внешний край диаграммы там, где раньше была тонкая окружность (47% ширины блока)
+const PIE_OUTER_RADIUS = '94%';
+// Прежние 52% / 80%, увеличенные пропорционально
+const PIE_INNER_RADIUS = '61.1%';
+// Во столько же раз растут подписи и свечение
+const DIAGRAM_SCALE = 1.2;
 
 const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, dominantColor, dominantStat, tierBase, tierStats, enhanced = false }) => {
   const footerRef = useRef(null);
   const isMobile = useIsMobile();
-  const ringScale = isMobile ? MOBILE_CHART_SCALE : 1;
+  const ringScale = (isMobile ? MOBILE_CHART_SCALE : 1) * DIAGRAM_SCALE;
 
   const finalPieData = useMemo(() => {
     if (isNAState) return [{ name: "EMPTY", value: 1, fill: "#4B5563" }];
@@ -1627,12 +1583,14 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
       const dominantExtra = name === dominantLabel ? (DOMINANT_GROW + DOMINANT_ARC_GAP + DOMINANT_ARC_WIDTH) * ringScale : 0;
       const edge = outerRadius + dominantExtra + 2;
       // На мобильных кольцо шире, поэтому выноски прижаты к нему, чтобы подписи не обрезались краем экрана
-      const elbowRadius = isMobile ? edge + OUTSIDE_LABEL_ELBOW_PX : cx + OUTSIDE_LABEL_ELBOW_PX;
+      const elbowRadius = isMobile ? edge + 2 : cx + OUTSIDE_LABEL_ELBOW_PX * DIAGRAM_SCALE;
       const side = cosA >= 0 ? 1 : -1;
       const start = { x: cx + edge * cosA, y: cy + edge * sinA };
       const elbow = { x: cx + elbowRadius * cosA, y: cy + elbowRadius * sinA };
-      const tail = { x: elbow.x + side * OUTSIDE_LABEL_TAIL_PX, y: elbow.y };
-      const textX = tail.x + side * 3;
+      const tail = { x: elbow.x + side * (isMobile ? 4 : OUTSIDE_LABEL_TAIL_PX * DIAGRAM_SCALE), y: elbow.y };
+      // На узком экране подпись не должна уходить за край
+      const maxOffset = isMobile ? window.innerWidth / 2 - OUTSIDE_LABEL_WIDTH_PX - 4 : Infinity;
+      const textX = cx + side * Math.min(Math.abs(tail.x + side * 2 - cx), maxOffset);
       return (
         <g>
           <polyline points={`${start.x},${start.y} ${elbow.x},${elbow.y} ${tail.x},${tail.y}`} fill="none" stroke={fill} strokeWidth="1" strokeOpacity="0.85" />
@@ -1640,7 +1598,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
           <text
             x={textX} y={tail.y} textAnchor={side === 1 ? 'start' : 'end'} dominantBaseline="central"
             className="font-sans font-black uppercase tracking-tighter pointer-events-none"
-            style={{ fontSize: `${OUTSIDE_LABEL_FONT_PX}px` }}
+            style={{ fontSize: `${OUTSIDE_LABEL_FONT_PX * DIAGRAM_SCALE}px` }}
           >
             <tspan className="font-display" x={textX} dy="-0.6em" style={{ fill }}>{name}</tspan>
             <tspan x={textX} dy="1.2em" style={{ fill: 'rgba(255, 255, 255, 0.75)' }}>{`${tierRatio.toFixed(1)}%`}</tspan>
@@ -1653,7 +1611,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
     const radius = (innerRadius + outerRadius) / 2;
     const x = cx + radius * Math.cos(-midAngle * RADIAN);
     const y = cy + radius * Math.sin(-midAngle * RADIAN);
-    const baseFontSize = activeCount > 3 ? 9 : 11;
+    const baseFontSize = (activeCount > 3 ? 9 : 11) * DIAGRAM_SCALE;
     const isOneLine = tierRatio <= 10;
     const rotationAngle = isOneLine ? -midAngle : 0;
     return (
@@ -1682,33 +1640,32 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
   const captionColor = dominantColor;
 
   return (
-    <footer ref={footerRef} className="mt-12 w-full flex flex-col items-center justify-center select-none overflow-hidden mb-12 font-sans">
+    <footer ref={footerRef} className="mt-12 -mx-4 w-[calc(100%+2rem)] sm:mx-0 sm:w-full flex flex-col items-center justify-center select-none overflow-hidden mb-12 font-sans">
       <div className="w-full px-0 sm:px-10 flex flex-col items-center pb-12">
         <div className="w-full flex flex-col items-center pt-8">
           {/* Мобильная версия: 16rem × 1.2 = 19.2rem */}
           <div className="w-[19.2rem] max-w-full aspect-square sm:w-80 md:w-96 relative">
             <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={finalPieData} innerRadius="52%" outerRadius="80%" paddingAngle={activeCount > 1 ? 1.5 : 0} dataKey="value" label={renderCustomizedLabel} labelLine={false} stroke="none" activeIndex={filteredActiveIndex} activeShape={(shapeProps) => <ActiveSector {...shapeProps} scale={ringScale} />}>
+              <PieChart margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+                <Pie data={finalPieData} innerRadius={PIE_INNER_RADIUS} outerRadius={PIE_OUTER_RADIUS} paddingAngle={activeCount > 1 ? 1.5 : 0} dataKey="value" label={renderCustomizedLabel} labelLine={false} stroke="none" activeIndex={filteredActiveIndex} activeShape={(shapeProps) => <ActiveSector {...shapeProps} scale={ringScale} />}>
                   {finalPieData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.fill} stroke="none" />)}
                 </Pie>
               </PieChart>
             </ResponsiveContainer>
-            <WeekScale score={isNAState ? null : avgScore} />
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10 text-center">
-              <span className="text-[8.4px] sm:text-[9px] md:text-[10px] font-black uppercase tracking-[0.25em] leading-none mb-[0.3rem] sm:mb-1.5" style={{ color: isNAState ? '#4B5563' : '#6b7280' }}>Pack Verdict</span>
-              <div className="grid items-center justify-items-center gap-x-[0.45rem] sm:gap-x-2 gap-y-0" style={{ gridTemplateColumns: 'auto auto' }}>
+              <span className="text-[10px] sm:text-[11px] md:text-[12px] font-black uppercase tracking-[0.25em] leading-none mb-[0.36rem] sm:mb-[0.45rem]" style={{ color: isNAState ? '#4B5563' : '#6b7280' }}>Pack Verdict</span>
+              <div className="grid items-center justify-items-center gap-x-[0.55rem] sm:gap-x-[0.6rem] gap-y-0" style={{ gridTemplateColumns: 'auto auto' }}>
                 <div className="flex pointer-events-auto">
-                  <GradientStar percentage={100} score={avgScore} sizeClass="size-[2.4rem] sm:size-10 md:size-12" isNA={isNAState} customGradientStops={customGradientStops} starColor={isNAState ? '#647280' : dominantColor} onStarClick={() => exportElement(footerRef, 'Main-Rank')} />
+                  <GradientStar percentage={100} score={avgScore} sizeClass="size-[2.9rem] sm:size-12 md:size-[3.6rem]" isNA={isNAState} customGradientStops={customGradientStops} starColor={isNAState ? '#647280' : dominantColor} onStarClick={() => exportElement(footerRef, 'Main-Rank')} />
                 </div>
                 <span
-                  className="font-display text-2xl sm:text-3xl md:text-4xl font-black uppercase tracking-tighter leading-none"
+                  className="font-display text-[29px] sm:text-[36px] md:text-[43px] font-black uppercase tracking-tighter leading-none"
                   style={{ backgroundImage: reverseRankLabelGradient !== 'none' ? reverseRankLabelGradient : 'none', WebkitBackgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', backgroundClip: reverseRankLabelGradient !== 'none' ? 'text' : 'border-box', color: isNAState ? '#4B5563' : (reverseRankLabelGradient !== 'none' ? 'transparent' : dominantColor) }}
                 >{getRankLabel(avgScore, isNAState)}</span>
                 {!isNAState && (
                   // Отрицательный отступ убирает пустое поле под лучами внутри SVG звезды
                   <span
-                    className="relative font-display text-xs sm:text-sm md:text-base font-black tracking-tighter -mt-[5px] sm:-mt-[5.5px] md:-mt-[7px]"
+                    className="relative font-display text-[14.4px] sm:text-[17px] md:text-[19px] font-black tracking-tighter -mt-[3.7px] sm:-mt-[4.3px] md:-mt-[6.4px]"
                     style={{ lineHeight: 1, backgroundImage: textGradientStyle, color: customGradientStops ? 'transparent' : dominantColor, WebkitBackgroundClip: customGradientStops ? 'text' : 'border-box', backgroundClip: customGradientStops ? 'text' : 'border-box' }}
                   >{formatScore(avgScore)}</span>
                 )}
