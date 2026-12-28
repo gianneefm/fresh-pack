@@ -1233,6 +1233,12 @@ const ReleaseItem = ({ title, artist, type, score, coverLink, medal = null, onCl
   const color = hasScore && !m ? getRatingColor(score) : undefined;
   const barColor = hasScore && !m ? getScoreBarColor(score) : undefined;
   const scoreText = hasScore ? formatScore(score) : '';
+  const scoreWidth = hasScore ? `${(clamp(score, 0, 5) / 5) * 100}%` : '0%';
+  const barFillStyle = {
+    width: scoreWidth,
+    background: m ? m.gradient : barColor,
+    boxShadow: m || !hasScore ? undefined : `0 0 6px ${hexToRgba(barColor, 0.6)}`,
+  };
   const typeSuffix = getTypeSuffix(type);
   const coverColor = useDominantColor(coverLink);
 
@@ -1273,26 +1279,24 @@ const ReleaseItem = ({ title, artist, type, score, coverLink, medal = null, onCl
         )}
         {hasScore && (
           <div
-            className={`absolute top-0 right-0 z-20 text-center border-l border-b ${m ? `${m.badge} border-black/40` : 'bg-black px-2 py-1 rounded-tr-xl rounded-bl-md border-white/10 min-w-[28px]'}`}
+            className={`absolute top-0 right-0 z-20 text-center border-l border-b ${m ? `${m.badge} border-black/40` : 'overflow-hidden bg-black px-2 pt-1 pb-2 rounded-tr-xl rounded-bl-md border-white/10 min-w-[28px]'}`}
             style={m ? { background: m.gradient } : undefined}
           >
             <span
               className={`font-display font-extrabold tracking-tighter ${m ? m.badgeText : 'text-[9px]'}`}
               style={{ color: m ? m.scoreColor : color }}
             >{scoreText}</span>
+            {!m && (
+              <div className="absolute bottom-0 left-0 w-full h-1 bg-white/15">
+                <div className="h-full" style={barFillStyle} />
+              </div>
+            )}
           </div>
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent opacity-90" />
         {hasScore && (
           <div className={`absolute bottom-0 left-0 w-full z-20 bg-white/15 ${m ? 'h-1.5' : 'h-1'}`}>
-            <div
-              className="h-full"
-              style={{
-                width: `${(clamp(score, 0, 5) / 5) * 100}%`,
-                background: m ? m.gradient : barColor,
-                boxShadow: m ? undefined : `0 0 6px ${hexToRgba(barColor, 0.6)}`,
-              }}
-            />
+            <div className="h-full" style={barFillStyle} />
             {SCORE_BAR_TICKS.map(v => (
               <div key={v} className="absolute top-0 h-full w-px bg-black/60" style={{ left: `${(v / 5) * 100}%` }} />
             ))}
