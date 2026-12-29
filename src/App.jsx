@@ -523,13 +523,6 @@ const hslToHex = (h, s, l) => {
   return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`;
 };
 
-const getRowTone = (color) => {
-  const { h } = hexToHsl(color);
-  const rows = tierBase.map(t => hexToHsl(t.rowBgColor));
-  const average = (key) => rows.reduce((acc, c) => acc + c[key], 0) / rows.length;
-  return hslToHex(h, average('s'), average('l'));
-};
-
 const TIER_FOOTER_FULL_COUNT = 10;
 
 const TIER_FOOTER_PEAK_SHARE = 0.2;
@@ -654,16 +647,17 @@ const getListRatingColor = (score) => {
 
   const current = accent(index);
   const average = getTierAverage(label);
+  const half = getTierSize(label) / 2;
+  const threshold = getTierSize(label) * VIBE_THRESHOLD_RATIO;
   const neighborIndex = value > average ? index + 1 : index - 1;
   const hasNeighbor = neighborIndex >= 0 && neighborIndex < CARD_COLOR_ORDER.length;
-  const weight = MAX_NEIGHBOR_WEIGHT * (Math.abs(value - average) / (getTierSize(label) / 2));
-  const mixed = hasNeighbor ? interpolateColor(current, accent(neighborIndex), weight) : current;
+  const ramp = clamp((Math.abs(value - average) - threshold) / (half - threshold), 0, 1);
+  const weight = hasNeighbor ? MAX_NEIGHBOR_WEIGHT * ramp : 0;
+  const mixed = weight > 0 ? interpolateColor(current, accent(neighborIndex), weight) : current;
 
   const { h, l } = hexToHsl(mixed);
   return hslToHex(h, getMaxRatingSaturation(), l);
 };
-
-const VIBE_TEXT_COLOR_SHARE = 0.5;
 
 const categoryWeights = { TOP: 1.10, POP: 1.05, MOP: 1.00, FLOP: 0.95, STOP: 0.90 };
 
@@ -1545,22 +1539,6 @@ const getVibeCaption = (label, stat) => {
   return blend ? [blend] : base;
 };
 
-const lowerHalf = (label) => [tierScoreRanges[label][0], getTierAverage(label)];
-const upperHalf = (label) => [getTierAverage(label), tierScoreRanges[label][1]];
-
-const getCaptionRange = (label, lines) => {
-  const [min, max] = tierScoreRanges[label];
-  const isBase = lines === VIBE_BASE[label];
-  if (label === 'TOP') return isBase ? [min, VIBE_TOP_REPLAY_MIN] : [VIBE_TOP_REPLAY_MIN, max];
-  if (label === 'STOP') return isBase ? [VIBE_STOP_ARRGH_MAX, max] : [min, VIBE_STOP_ARRGH_MAX];
-
-  const mid = getTierAverage(label);
-  const threshold = VIBE_BLEND_THRESHOLDS[label] ?? 0;
-  if (lines[0] === VIBE_BLEND[label]?.up) return [mid + threshold, max];
-  if (lines[0] === VIBE_BLEND[label]?.down) return [min, mid - threshold];
-  return [mid - threshold, mid + threshold];
-};
-
 const mixColors = (...parts) => {
   const valid = parts.filter(([color, weight]) => color && weight > 0);
   if (valid.length === 0) return null;
@@ -1590,8 +1568,7 @@ const VIBE_SCATTER_MAX_SHARE = 0.35;
 const VIBE_SCATTER_MIN_TIERS = 4;
 
 const getWeekVibe = (label, stat, profile, tierColors, tierShares, dominantColor) => {
-  const captionBase = getVibeCaption(label, stat);
-  const base = { lines: captionBase, color: dominantColor, range: getCaptionRange(label, captionBase) };
+  const base = { lines: getVibeCaption(label, stat), color: dominantColor };
   if (!profile || profile.count < VIBE_PROFILE_MIN_RELEASES) return base;
 
   const { weekMax, weekMin, highShare, lowShare, stopCount, failCount, gemCount, goldCount, activeTierCount, maxTierShare } = profile;
@@ -1602,59 +1579,59 @@ const getWeekVibe = (label, stat, profile, tierColors, tierShares, dominantColor
   const maxTier = getRankLabel(weekMax, false);
   const minTier = getRankLabel(weekMin, false);
   const mixed = (...parts) => mixColors(...parts) || dominantColor;
-  const result = (line, range, color = dominantColor) => ({ lines: [line], color, range });
+  const result = (line, color = dominantColor) => ({ lines: [line], color });
 
   if (weekMax >= VIBE_CONTRAST_HIGH_MIN && weekMin < VIBE_FAIL_MAX) {
     const color = mixed([tierColors[maxTier], 1], [tierColors[minTier], 1], [tierColors[label], 2]);
-    if (isHighLead) return result('SHUFFLE THIS PACK AT YOUR OWN RISK', [2.5, 5], color);
-    if (isLowLead) return result('DIG THROUGH THE RUBBLE FOR ONE MASTERPIECE', [0, 2.5], color);
-    return result('SAFE IN THE MIDDLE, WILD AT THE EDGES', tierScoreRanges.MOP, color);
+    if (isHighLead) return result('SHUFFLE THIS PACK AT YOUR OWN RISK', color);
+    if (isLowLead) return result('DIG THROUGH THE RUBBLE FOR ONE MASTERPIECE', color);
+    return result('SAFE IN THE MIDDLE, WILD AT THE EDGES', color);
   }
 
   if (highShare >= VIBE_POLAR_MIN_SHARE && lowShare >= VIBE_POLAR_MIN_SHARE) {
     const color = mixed(...['TOP', 'POP', 'FLOP', 'STOP'].map(t => [tierColors[t], tierShares[t] || 0]));
     const gap = highShare - lowShare;
-    if (Math.abs(gap) < VIBE_POLAR_DRAW_GAP) return result('LOVE IT OR SKIP IT: A DEAD HEAT', tierScoreRanges.MOP, color);
-    if (gap > 0) return result('HITS TAKE THE LEAD, MISSES CATCH UP', [getTierAverage('MOP'), 5], color);
-    return result('MISSES TAKE THE LEAD, HITS FIGHT BACK', [0, getTierAverage('MOP')], color);
+    if (Math.abs(gap) < VIBE_POLAR_DRAW_GAP) return result('LOVE IT OR SKIP IT: A DEAD HEAT', color);
+    if (gap > 0) return result('HITS TAKE THE LEAD, MISSES CATCH UP', color);
+    return result('MISSES TAKE THE LEAD, HITS FIGHT BACK', color);
   }
 
   if (maxTierShare < VIBE_SCATTER_MAX_SHARE && activeTierCount >= VIBE_SCATTER_MIN_TIERS) {
     const color = mixed(...CARD_COLOR_ORDER.map(t => [tierColors[t], tierShares[t] || 0]));
-    return result('EVERY TIER SHOWED UP', [0, 5], color);
+    return result('EVERY TIER SHOWED UP', color);
   }
 
-  if (isHighLead && (stopCount > 0 || profile.lowShare >= VIBE_LOW_TAIL_SHARE)) {
+  if (isHighLead && (stopCount > 0 || lowShare >= VIBE_LOW_TAIL_SHARE)) {
     const lead = label === 'TOP' ? 'ALMOST FLAWLESS' : 'FRESH ENOUGH';
-    return result(hasFail ? `${lead}, APART FROM SOME MISFIRES` : `${lead}, WITH SOME SKIPS`, lowerHalf(label));
+    return result(hasFail ? `${lead}, APART FROM SOME MISFIRES` : `${lead}, WITH SOME SKIPS`);
   }
 
   if (isLowLead && hasGem) {
     const intro = label === 'STOP' ? 'A WEEK IN RUINS' : 'A ROUGH WEEK';
     if (goldCount > 0) {
       const perfect = goldCount === 1 ? 'A PERFECT 5' : 'PERFECT 5S';
-      return result(label === 'STOP' ? `${intro}, BUT ${perfect} SURVIVED` : `${intro}, SAVED BY ${perfect}`, upperHalf(label));
+      return result(label === 'STOP' ? `${intro}, BUT ${perfect} SURVIVED` : `${intro}, SAVED BY ${perfect}`);
     }
     if (label === 'STOP') {
-      return result(`${intro}, BUT ${gemCount === 1 ? 'ONE RELEASE SURVIVED' : 'A FEW RELEASES SURVIVED'}`, upperHalf(label));
+      return result(`${intro}, BUT ${gemCount === 1 ? 'ONE RELEASE SURVIVED' : 'A FEW RELEASES SURVIVED'}`);
     }
-    return result(`${intro}, BUT ${gemCount === 1 ? 'ONE RELEASE SHINES THROUGH' : 'A FEW RELEASES SHINE THROUGH'}`, upperHalf(label));
+    return result(`${intro}, BUT ${gemCount === 1 ? 'ONE RELEASE SHINES THROUGH' : 'A FEW RELEASES SHINE THROUGH'}`);
   }
 
   if (label === 'MOP') {
     const lowTail = weekMin < 1;
     if (hasGem && lowTail) {
       const color = mixed([tierColors.MOP, 2], [tierColors[maxTier], 1], [tierColors[minTier], 1]);
-      return result('SOME HIGHS, SOME LOWS, A LOT OF MIDDLE', tierScoreRanges.MOP, color);
+      return result('SOME HIGHS, SOME LOWS, A LOT OF MIDDLE', color);
     }
     if (hasGem) {
-      return result(gemCount === 1 ? 'MOSTLY MIDDLE, BUT ONE RELEASE STANDS OUT' : 'MOSTLY MIDDLE, BUT A FEW RELEASES STAND OUT', upperHalf('MOP'));
+      return result(gemCount === 1 ? 'MOSTLY MIDDLE, BUT ONE RELEASE STANDS OUT' : 'MOSTLY MIDDLE, BUT A FEW RELEASES STAND OUT');
     }
     if (lowTail && hasFail) {
-      return result(failCount === 1 ? 'A QUIET WEEK, EXCEPT FOR A TRAIN WRECK' : 'A QUIET WEEK, EXCEPT FOR A FEW TRAIN WRECKS', lowerHalf('MOP'));
+      return result(failCount === 1 ? 'A QUIET WEEK, EXCEPT FOR A TRAIN WRECK' : 'A QUIET WEEK, EXCEPT FOR A FEW TRAIN WRECKS');
     }
     if (lowTail) {
-      return result(stopCount === 1 ? 'A QUIET WEEK WITH A STUMBLE' : 'A QUIET WEEK WITH A FEW STUMBLES', lowerHalf('MOP'));
+      return result(stopCount === 1 ? 'A QUIET WEEK WITH A STUMBLE' : 'A QUIET WEEK WITH A FEW STUMBLES');
     }
   }
 
@@ -1764,9 +1741,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
 
   const captionLines = vibe.lines;
 
-  const listColor = isNAState ? dominantColor : getListRatingColor(clamp(avgScore, ...vibe.range));
-  const isBaseCaption = isNAState || captionLines.join() === VIBE_BASE[dominantLabel]?.join();
-  const ringColor = isBaseCaption ? listColor : interpolateColor(listColor, vibe.color, VIBE_TEXT_COLOR_SHARE);
+  const ringColor = isNAState ? dominantColor : getListRatingColor(avgScore);
 
   return (
     <footer ref={footerRef} className="mt-12 -mx-4 w-[calc(100%+2rem)] sm:mx-0 sm:w-full flex flex-col items-center justify-center select-none overflow-hidden mb-12 font-sans">
@@ -1784,7 +1759,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
               <span className="text-[10px] sm:text-[11px] md:text-[12px] font-black uppercase tracking-[0.25em] leading-none mb-[0.36rem] sm:mb-[0.45rem]" style={{ color: isNAState ? '#4B5563' : '#6b7280' }}>Pack Score</span>
               <div className="grid items-center justify-items-center gap-x-[0.55rem] sm:gap-x-[0.6rem] gap-y-0" style={{ gridTemplateColumns: 'auto auto' }}>
                 <div className="flex pointer-events-auto">
-                  <GradientStar percentage={isNAState ? 100 : clamp((avgScore / 5) * 100, 0, 100)} score={avgScore} sizeClass="size-[2.9rem] sm:size-12 md:size-[3.6rem]" isNA={isNAState} starColor={ringColor} emptyColor={getRowTone(ringColor)} onStarClick={() => exportElement(footerRef, 'Main-Rank', true)} />
+                  <GradientStar percentage={100} score={avgScore} sizeClass="size-[2.9rem] sm:size-12 md:size-[3.6rem]" isNA={isNAState} starColor={ringColor} onStarClick={() => exportElement(footerRef, 'Main-Rank', true)} />
                 </div>
                 <span
                   className="font-display text-[29px] sm:text-[36px] md:text-[43px] font-black uppercase tracking-tighter leading-none"
