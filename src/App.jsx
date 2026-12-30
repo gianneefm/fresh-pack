@@ -575,8 +575,6 @@ const VIBE_BLEND_THRESHOLDS = {
   FLOP: getTierSize('FLOP') * VIBE_THRESHOLD_RATIO,
 };
 
-const MAX_NEIGHBOR_WEIGHT = 0.5;
-
 const getTierAverage = (label) => {
   const [min, max] = tierScoreRanges[label];
   return (min + max) / 2;
@@ -584,79 +582,42 @@ const getTierAverage = (label) => {
 
 const getTierDeviation = (label, score) => Math.abs(score - getTierAverage(label));
 
-const getTierColor = (label) => {
-  const tier = tierBase.find(t => t.label === label);
-  return label === 'TOP' ? tier.bgColor : getTierAccent(tier);
+const SCORE_MID_COLORS = {
+  STOP: '#ff5500',
+  FLOP: '#ffbe00',
+  MOP:  '#ccff00',
+  POP:  '#088152',
 };
 
-const getNeighborWeight = (label, value) => {
-  const half = getTierSize(label) / 2;
-  const threshold = VIBE_BLEND_THRESHOLDS[label] ?? 0;
-  const deviation = getTierDeviation(label, value);
-  if (deviation <= threshold || half <= threshold) return 0;
-  const ramp = clamp((deviation - threshold) / (half - threshold), 0, 1);
-  return MAX_NEIGHBOR_WEIGHT * ramp;
+const getScoreAnchors = () => {
+  const anchors = [];
+  CARD_COLOR_ORDER.forEach(label => {
+    const [min] = tierScoreRanges[label];
+    anchors.push({ at: min, color: tierBase.find(t => t.label === label).bgColor });
+    if (SCORE_MID_COLORS[label]) anchors.push({ at: getTierAverage(label), color: SCORE_MID_COLORS[label] });
+  });
+  anchors.push({ at: 5, color: tierBase.find(t => t.label === 'TOP').bgColor });
+  return anchors;
 };
 
-const getRatingBlendColor = (score) => {
+const getRatingColor = (score) => {
   const value = clamp(score, 0, 5);
-  const label = getRankLabel(value, false);
-  const current = getTierColor(label);
-
-  if (label === 'TOP' || label === 'STOP') return current;
-
-  const weight = getNeighborWeight(label, value);
-  if (weight === 0) return current;
-
-  const index = CARD_COLOR_ORDER.indexOf(label);
-  const neighborIndex = value > getTierAverage(label) ? index + 1 : index - 1;
-  if (neighborIndex < 0 || neighborIndex >= CARD_COLOR_ORDER.length) return current;
-
-  return interpolateColor(current, getTierColor(CARD_COLOR_ORDER[neighborIndex]), weight);
+  const anchors = getScoreAnchors();
+  for (let i = 1; i < anchors.length; i++) {
+    if (value <= anchors[i].at) {
+      const from = anchors[i - 1];
+      const to = anchors[i];
+      const span = to.at - from.at;
+      return interpolateColor(from.color, to.color, span > 0 ? (value - from.at) / span : 0);
+    }
+  }
+  return anchors[anchors.length - 1].color;
 };
 
 const getFooterHueColor = (label, avgScore) => {
   const tier = tierBase.find(t => t.label === label);
   if (avgScore === null || avgScore === undefined) return tier.bgColor;
-  if (label === 'TOP' || label === 'STOP') return getTierColor(label);
-  return getRatingBlendColor(avgScore);
-};
-
-const RATING_SATURATION_STEPS = 5;
-
-const getMaxRatingSaturation = () => {
-  const average = (key) => tierBase.reduce((acc, t) => acc + hexToHsl(t[key]).s, 0) / tierBase.length;
-  const min = average('listBgColor');
-  const max = average('bgColor');
-  return min + (max - min) * (1 - 0.5 / RATING_SATURATION_STEPS);
-};
-
-const getRatingColor = (score) => {
-  if (getRankLabel(clamp(score, 0, 5), false) === 'TOP') {
-    return tierBase.find(t => t.label === 'TOP').bgColor;
-  }
-  const { h, l } = hexToHsl(getRatingBlendColor(score));
-  return hslToHex(h, getMaxRatingSaturation(), l);
-};
-
-const getListRatingColor = (score) => {
-  const value = clamp(score, 0, 5);
-  const label = getRankLabel(value, false);
-  const index = CARD_COLOR_ORDER.indexOf(label);
-  const accent = (i) => getTierAccent(tierBase.find(t => t.label === CARD_COLOR_ORDER[i]));
-
-  const current = accent(index);
-  const average = getTierAverage(label);
-  const half = getTierSize(label) / 2;
-  const threshold = getTierSize(label) * VIBE_THRESHOLD_RATIO;
-  const neighborIndex = value > average ? index + 1 : index - 1;
-  const hasNeighbor = neighborIndex >= 0 && neighborIndex < CARD_COLOR_ORDER.length;
-  const ramp = clamp((Math.abs(value - average) - threshold) / (half - threshold), 0, 1);
-  const weight = hasNeighbor ? MAX_NEIGHBOR_WEIGHT * ramp : 0;
-  const mixed = weight > 0 ? interpolateColor(current, accent(neighborIndex), weight) : current;
-
-  const { h, l } = hexToHsl(mixed);
-  return hslToHex(h, getMaxRatingSaturation(), l);
+  return getRatingColor(avgScore);
 };
 
 const categoryWeights = { TOP: 1.10, POP: 1.05, MOP: 1.00, FLOP: 0.95, STOP: 0.90 };
@@ -1741,7 +1702,7 @@ const MusicRankingFooter = ({ avgScore, isNAState, pieData, dominantLabel, domin
 
   const captionLines = vibe.lines;
 
-  const ringColor = isNAState ? dominantColor : getListRatingColor(avgScore);
+  const ringColor = isNAState ? dominantColor : getRatingColor(avgScore);
 
   return (
     <footer ref={footerRef} className="mt-12 -mx-4 w-[calc(100%+2rem)] sm:mx-0 sm:w-full flex flex-col items-center justify-center select-none overflow-hidden mb-12 font-sans">
