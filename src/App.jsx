@@ -194,19 +194,42 @@ const BRAND_STRIP_FONT_PX = 10;
 const BRAND_STRIP_MIN_SCALE = 0.5;
 const BRAND_STRIP_SCALE_STEP = 0.02;
 
+const getGradientColor = (colors, position) => {
+  const scaled = position * (colors.length - 1);
+  const index = Math.min(Math.floor(scaled), colors.length - 2);
+  return interpolateColor(colors[index], colors[index + 1], scaled - index);
+};
+
+// Каждая буква красится отдельно, без background-clip: text,
+// поэтому глифы не обрезаются по краям блока при экспорте.
+const createBrandName = () => {
+  const brand = document.createElement('span');
+  brand.style.cssText = 'justify-self:start;white-space:pre;font-family:Inter,sans-serif;font-weight:900;font-size:clamp(5px, 1.8vw, 10px);line-height:1.6;letter-spacing:0.06em;padding:0 2px;overflow:visible;';
+
+  const colors = tierBase.map(t => getTierAccent(t));
+  const chars = Array.from(BRAND_NAME);
+
+  chars.forEach((char, index) => {
+    const letter = document.createElement('span');
+    letter.textContent = char;
+    letter.style.color = getGradientColor(colors, index / (chars.length - 1));
+    brand.appendChild(letter);
+  });
+
+  return brand;
+};
+
 const createBrandStrip = () => {
   const strip = document.createElement('div');
-  strip.style.cssText = 'width:100%;box-sizing:border-box;padding:6px 16px 14px;';
+  strip.style.cssText = 'width:100%;box-sizing:border-box;padding:6px 16px 14px;overflow:visible;';
 
   const line = document.createElement('div');
   line.style.cssText = 'height:1px;margin-bottom:10px;background:linear-gradient(to right, transparent, rgba(255,255,255,0.28), transparent);';
 
   const row = document.createElement('div');
-  row.style.cssText = `display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);align-items:center;gap:12px;font-size:${BRAND_STRIP_FONT_PX}px;font-weight:800;letter-spacing:0.22em;text-transform:uppercase;color:#6b7280;`;
+  row.style.cssText = `display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);align-items:center;gap:12px;font-size:${BRAND_STRIP_FONT_PX}px;line-height:1.6;font-weight:800;letter-spacing:0.22em;text-transform:uppercase;color:#6b7280;`;
 
-  const brand = document.createElement('span');
-  brand.style.cssText = `justify-self:start;min-width:0;white-space:nowrap;font-family:Inter,sans-serif;font-weight:900;font-size:clamp(5px, 1.8vw, 10px);line-height:1;letter-spacing:0.06em;overflow:visible;background-image:linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')});-webkit-background-clip:text;background-clip:text;color:transparent;`;
-  brand.textContent = BRAND_NAME;
+  const brand = createBrandName();
 
   const center = document.createElement('span');
   center.className = 'font-display';
@@ -2448,16 +2471,4 @@ const FreshPackOFlow = () => {
         onDelete={handleDeleteRating}
       />
 
-      <ConfirmDeleteModal
-        isOpen={isConfirmOpen}
-        onClose={() => {
-          setIsConfirmOpen(false);
-          setSelectedRelease(null);
-        }}
-        onConfirm={handleDelete}
-      />
-    </div>
-  );
-};
-
-export default FreshPackOFlow;
+      <ConfirmDeleteMo
