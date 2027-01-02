@@ -201,7 +201,7 @@ const createBrandStrip = () => {
   row.style.cssText = 'display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;font-size:10px;font-weight:800;letter-spacing:0.22em;text-transform:uppercase;color:#6b7280;';
 
 const brand = document.createElement('span');
-brand.style.cssText = `justify-self:start;transform:translateX(-24px);min-width:0;max-width:100%;white-space:nowrap;font-family:Inter,sans-serif;font-weight:900;font-size:clamp(5px, 1.8vw, 10px);line-height:1;letter-spacing:0.06em;overflow:hidden;background-image:linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')});-webkit-background-clip:text;background-clip:text;color:transparent;`;
+brand.style.cssText = `justify-self:start;transform:translateX(-30px);min-width:0;max-width:100%;white-space:nowrap;font-family:Inter,sans-serif;font-weight:900;font-size:clamp(5px, 1.8vw, 10px);line-height:1;letter-spacing:0.06em;overflow:hidden;background-image:linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')});-webkit-background-clip:text;background-clip:text;color:transparent;`;
 brand.textContent = BRAND_NAME;
 
 const center = document.createElement('span');
