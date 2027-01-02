@@ -185,9 +185,10 @@ const canvasToJpegBlob = (canvas) =>
     );
   });
 
-const BRAND_NAME = 'GIANNEE FM';
+const BRAND_NAME = "FRESH PACK O'FLOW";
 
-let exportWeekLabel = '';
+let exportWeekNumber = '';
+let exportWeekYear = '';
 
 const createBrandStrip = () => {
   const strip = document.createElement('div');
@@ -197,17 +198,21 @@ const createBrandStrip = () => {
   line.style.cssText = 'height:1px;margin-bottom:10px;background:linear-gradient(to right, transparent, rgba(255,255,255,0.28), transparent);';
 
   const row = document.createElement('div');
-  row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:10px;font-weight:800;letter-spacing:0.22em;text-transform:uppercase;color:#6b7280;';
+  row.style.cssText = 'display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;font-size:10px;font-weight:800;letter-spacing:0.22em;text-transform:uppercase;color:#6b7280;';
 
-  const brand = document.createElement('span');
-  brand.className = 'font-display';
-  brand.style.cssText = 'color:#e5e7eb;letter-spacing:0.18em;';
-  brand.textContent = BRAND_NAME;
+const brand = document.createElement('span');
+brand.style.cssText = `justify-self:start;font-family:Inter,sans-serif;font-weight:900;letter-spacing:0.18em;background-image:linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')});-webkit-background-clip:text;background-clip:text;color:transparent;`;
+brand.textContent = BRAND_NAME;
 
+const center = document.createElement('span');
+center.className = 'font-display';
+center.style.cssText = 'justify-self:center;white-space:nowrap;';
+center.textContent = `GIAN NEE FM ● ${exportWeekYear}`;
   const week = document.createElement('span');
-  week.textContent = exportWeekLabel;
+  week.style.cssText = 'justify-self:end;white-space:nowrap;';
+  week.textContent = `WEEK ${exportWeekNumber}`;
 
-  row.append(brand, week);
+  row.append(brand, center, week);
   strip.append(line, row);
   return strip;
 };
@@ -216,7 +221,7 @@ const exportElement = async (ref, fileName, withBrand = false) => {
   if (!ref.current) return;
   let strip = null;
   try {
-    if (withBrand && exportWeekLabel) {
+    if (withBrand && exportWeekNumber && exportWeekYear) {
       strip = createBrandStrip();
       ref.current.appendChild(strip);
     }
@@ -1910,7 +1915,8 @@ const FreshPackOFlow = () => {
 
   const isSeason = isSeasonWeek(weekNumber);
   tierBase = buildTiers(isSeason ? SEASON_COLORS : REGULAR_COLORS);
-  exportWeekLabel = `WEEK ${weekNumber} · ${weekYear}`;
+  exportWeekNumber = String(weekNumber);
+exportWeekYear = String(weekYear);
   const isRegularDesign = !isSeason;
 
   const [isFormOpen, setIsFormOpen] = useState(false);
