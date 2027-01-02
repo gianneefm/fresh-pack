@@ -1296,7 +1296,7 @@ const TierDivider = ({ from, to }) => (
   />
 );
 
-const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColorClass, isNop = false, neonEnabled = true, enhanced = false, releases, computedColor, emptyColor, tierRatio, onRowClick, onReleaseClick }) => {
+const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColorClass, isNop = false, neonEnabled = true, enhanced = false, releases, computedColor, emptyColor, tierRatio, histogram, onRowClick, onReleaseClick }) => {
   const rowRef = useRef(null);
   const avg = releases.length ? releases.reduce((acc, r) => acc + (r.score ?? 0), 0) / releases.length : 0;
   const neonStyle = neonEnabled ? getNeonStyle(rowBgColor, bgColor, isNop ? 0.35 : 1) : {};
@@ -1351,7 +1351,7 @@ const TierRow = ({ label, icon: Icon, bgColor, rowBgColor, listBgColor, textColo
         </div>
       </div>
       {!isNop && (
-        <RankFooter neonEnabled={neonEnabled} avgScore={avg} isNAState={!releases.length} tierRatio={tierRatio} tierLabel={label} computedColor={computedColor} emptyColor={emptyColor}
+        <RankFooter neonEnabled={neonEnabled} avgScore={avg} isNAState={!releases.length} tierRatio={tierRatio} tierLabel={label} computedColor={computedColor} emptyColor={emptyColor} histogram={histogram}
                     labelText={<div className="flex flex-col items-start uppercase font-black tracking-widest text-sm leading-tight"><span className="font-display" style={{ color: computedColor }}>{label}</span><span className="text-gray-400">RATIO</span></div>} />
       )}
     </section>
@@ -1418,13 +1418,87 @@ const GradientStar = ({ percentage, score, sizeClass = 'size-7', isNA = false, s
   );
 };
 
-const RankFooter = ({ avgScore, isNAState, tierRatio, tierLabel, labelText, computedColor, emptyColor, neonEnabled = true }) => {
+const HIST_BINS = 20;
+const HIST_STEP = 5 / HIST_BINS;
+const HIST_MAX_HEIGHT = 0.78;
+const HIST_MIN_HEIGHT = 0.12;
+const HIST_GAP_PX = 2;
+const HIST_PADDING_X_PX = 8;
+const HIST_BAR_RADIUS_PX = 3;
+const HIST_OTHER_ALPHA = 0.3;
+const HIST_OWN_ALPHA = 0.45;
+const HIST_OTHER_SATURATION = 0.75;
+const HIST_OWN_SATURATION = 1;
+const HIST_MIN_LIGHTNESS = 40;
+
+const buildHistogram = (scores) => {
+  const bins = Array.from({ length: HIST_BINS }, (_, i) => {
+    const from = i * HIST_STEP;
+    const to = from + HIST_STEP;
+    return { label: getRankLabel((from + to) / 2, false), count: 0, sum: 0 };
+  });
+
+  scores.forEach(score => {
+    const index = Math.min(HIST_BINS - 1, Math.floor(clamp(score, 0, 5) / HIST_STEP));
+    bins[index].count += 1;
+    bins[index].sum += score;
+  });
+
+  return bins.map(bin => ({ label: bin.label, count: bin.count, avg: bin.count ? bin.sum / bin.count : null }));
+};
+
+const tuneHistogramColor = (color, isOwn) => {
+  const { h, s, l } = hexToHsl(color);
+  return hslToHex(h, s * (isOwn ? HIST_OWN_SATURATION : HIST_OTHER_SATURATION), Math.max(l, HIST_MIN_LIGHTNESS));
+};
+
+const TierHistogram = ({ bins, ownLabel }) => {
+  const maxCount = Math.max(0, ...(bins || []).map(bin => bin.count));
+  if (maxCount === 0) return null;
+
+  const ownTier = tierBase.find(t => t.label === ownLabel);
+  const ownBase = ownTier ? tuneHistogramColor(ownTier.bgColor, true) : null;
+
+  return (
+    <div
+      aria-hidden="true"
+      className="absolute inset-0 z-0 flex items-end pointer-events-none"
+      style={{ padding: `0 ${HIST_PADDING_X_PX}px`, gap: `${HIST_GAP_PX}px` }}
+    >
+      {bins.map((bin, index) => {
+        if (!bin.count) return <div key={index} className="flex-1" />;
+
+        const isOwn = bin.label === ownLabel;
+        const alpha = isOwn ? HIST_OWN_ALPHA : HIST_OTHER_ALPHA;
+        const top = tuneHistogramColor(getRatingColor(bin.avg), isOwn);
+        const height = Math.max(HIST_MIN_HEIGHT, (bin.count / maxCount) * HIST_MAX_HEIGHT);
+
+        return (
+          <div
+            key={index}
+            className="flex-1"
+            style={{
+              height: `${height * 100}%`,
+              borderRadius: `${HIST_BAR_RADIUS_PX}px ${HIST_BAR_RADIUS_PX}px 0 0`,
+              background: isOwn && ownBase
+                ? `linear-gradient(to top, ${hexToRgba(ownBase, alpha)}, ${hexToRgba(top, alpha)})`
+                : hexToRgba(top, alpha),
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+};
+
+const RankFooter = ({ avgScore, isNAState, tierRatio, tierLabel, labelText, computedColor, emptyColor, histogram, neonEnabled = true }) => {
   const footerStarPercentage = isNAState ? 100 : tierRatio * 100;
   const neonStyle = neonEnabled ? getNeonStyle(computedColor, computedColor, 0.6) : undefined;
   return (
-    <div className="flex flex-row items-center justify-center p-4 select-none bg-black rounded-2xl border border-white/10 backdrop-blur-md mt-4 gap-8 text-center font-sans" style={neonStyle}>
-      <div className="flex-shrink-0 font-bold">{labelText}</div>
-      <div className="flex flex-col items-center gap-1">
+    <div className="relative overflow-hidden flex flex-row items-center justify-center p-4 select-none bg-black rounded-2xl border border-white/10 backdrop-blur-md mt-4 gap-8 text-center font-sans" style={neonStyle}>
+      <TierHistogram bins={histogram} ownLabel={tierLabel} />
+      <div className="relative z-10 flex-shrink-0 font-bold">{labelText}</div>
+      <div className="relative z-10 flex flex-col items-center gap-1">
         <GradientStar percentage={footerStarPercentage} score={avgScore} sizeClass="size-10 sm:size-12" isNA={false} starColor={computedColor} emptyColor={emptyColor} />
         {!isNAState && <span className="font-sans text-base sm:text-lg font-black tracking-tighter" style={{ color: computedColor }}>{(tierRatio * 100).toFixed(2)}%</span>}
       </div>
@@ -2058,6 +2132,7 @@ exportWeekYear = String(weekYear);
       dominant: tierStats.reduce((p, c) => (c.val > p.val ? c : p), { val: -1 }),
       avg: scored.length ? scored.reduce((a, b) => a + b.score, 0) / scored.length : 0,
       scoredCount: scored.length,
+      histogram: buildHistogram(scoredValues),
       tierStats,
       weekProfile,
     };
@@ -2266,6 +2341,7 @@ exportWeekYear = String(weekYear);
                 tierRatio={metrics.ratios[t.label]}
                 computedColor={metrics.colors[t.label]}
                 emptyColor={metrics.emptyColors[t.label]}
+                histogram={metrics.histogram}
                 onRowClick={() => {
                   setIsEditing(false);
                   setSelectedRelease(null);
