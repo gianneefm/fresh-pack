@@ -190,6 +190,10 @@ const BRAND_NAME = "FRESH PACK O'FLOW";
 let exportWeekNumber = '';
 let exportWeekYear = '';
 
+const BRAND_STRIP_FONT_PX = 10;
+const BRAND_STRIP_MIN_SCALE = 0.5;
+const BRAND_STRIP_SCALE_STEP = 0.02;
+
 const createBrandStrip = () => {
   const strip = document.createElement('div');
   strip.style.cssText = 'width:100%;box-sizing:border-box;padding:6px 16px 14px;';
@@ -198,24 +202,37 @@ const createBrandStrip = () => {
   line.style.cssText = 'height:1px;margin-bottom:10px;background:linear-gradient(to right, transparent, rgba(255,255,255,0.28), transparent);';
 
   const row = document.createElement('div');
-  row.style.cssText = 'display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;font-size:10px;font-weight:800;letter-spacing:0.22em;text-transform:uppercase;color:#6b7280;';
+  row.style.cssText = `display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);align-items:center;gap:12px;font-size:${BRAND_STRIP_FONT_PX}px;font-weight:800;letter-spacing:0.22em;text-transform:uppercase;color:#6b7280;`;
 
-const brand = document.createElement('span');
-brand.style.cssText = `justify-self:start;transform:translateX(-30px);min-width:0;max-width:100%;white-space:nowrap;font-family:Inter,sans-serif;font-weight:900;font-size:clamp(5px, 1.8vw, 10px);line-height:1;letter-spacing:0.06em;overflow:hidden;background-image:linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')});-webkit-background-clip:text;background-clip:text;color:transparent;`;
-brand.textContent = BRAND_NAME;
+  const brand = document.createElement('span');
+  brand.style.cssText = `justify-self:start;transform:translateX(-12px);width:max-content;white-space:nowrap;padding-right:0.5em;font-family:Inter,sans-serif;font-weight:900;font-size:clamp(5px, 1.8vw, 10px);line-height:1.2;letter-spacing:0.06em;background-image:linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')});-webkit-background-clip:text;background-clip:text;color:transparent;`;
+  brand.textContent = BRAND_NAME;
 
-const center = document.createElement('span');
-center.className = 'font-display';
-brand.style.cssText = `justify-self:start;transform:translateX(-12px);min-width:0;max-width:100%;white-space:nowrap;font-family:Inter,sans-serif;font-weight:900;font-size:clamp(5px, 1.8vw, 10px);line-height:1;letter-spacing:0.06em;overflow:hidden;background-image:linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')});-webkit-background-clip:text;background-clip:text;color:transparent;`;
-center.textContent = `GIAN NEE FM ● ${exportWeekYear}`;
+  const center = document.createElement('span');
+  center.className = 'font-display';
+  center.style.cssText = 'white-space:nowrap;';
+  center.textContent = `GIAN NEE FM ● ${exportWeekYear}`;
 
-const week = document.createElement('span');
-week.style.cssText = 'justify-self:end;white-space:nowrap;';
-week.textContent = `WEEK ${exportWeekNumber}`;
+  const week = document.createElement('span');
+  week.style.cssText = 'justify-self:end;white-space:nowrap;';
+  week.textContent = `WEEK ${exportWeekNumber}`;
 
   row.append(brand, center, week);
   strip.append(line, row);
   return strip;
+};
+
+const fitBrandStrip = (strip) => {
+  const row = strip.lastElementChild;
+  const brand = row.firstElementChild;
+  const brandFontPx = parseFloat(window.getComputedStyle(brand).fontSize);
+  let scale = 1;
+
+  while (row.scrollWidth > row.clientWidth && scale > BRAND_STRIP_MIN_SCALE) {
+    scale -= BRAND_STRIP_SCALE_STEP;
+    row.style.fontSize = `${BRAND_STRIP_FONT_PX * scale}px`;
+    brand.style.fontSize = `${brandFontPx * scale}px`;
+  }
 };
 
 const exportElement = async (ref, fileName, withBrand = false) => {
@@ -236,6 +253,7 @@ const exportElement = async (ref, fileName, withBrand = false) => {
       ]).catch(() => {});
     }
     if (document.fonts?.ready) await document.fonts.ready;
+    if (strip) fitBrandStrip(strip);
     const canvas = await toCanvas(ref.current, {
       pixelRatio: getExportPixelRatio(ref.current),
       backgroundColor: '#000000',
@@ -1991,7 +2009,7 @@ const FreshPackOFlow = () => {
   const isSeason = isSeasonWeek(weekNumber);
   tierBase = buildTiers(isSeason ? SEASON_COLORS : REGULAR_COLORS);
   exportWeekNumber = String(weekNumber);
-exportWeekYear = String(weekYear);
+  exportWeekYear = String(weekYear);
   const isRegularDesign = !isSeason;
 
   const [isFormOpen, setIsFormOpen] = useState(false);
