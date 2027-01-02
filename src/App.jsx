@@ -2471,4 +2471,16 @@ const FreshPackOFlow = () => {
         onDelete={handleDeleteRating}
       />
 
-      <ConfirmDeleteMo
+      <ConfirmDeleteModal
+        isOpen={isConfirmOpen}
+        onClose={() => {
+          setIsConfirmOpen(false);
+          setSelectedRelease(null);
+        }}
+        onConfirm={handleDelete}
+      />
+    </div>
+  );
+};
+
+export default FreshPackOFlow;
