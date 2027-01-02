@@ -206,11 +206,12 @@ brand.textContent = BRAND_NAME;
 
 const center = document.createElement('span');
 center.className = 'font-display';
-center.style.cssText = 'justify-self:center;white-space:nowrap;';
+brand.style.cssText = `justify-self:start;transform:translateX(-12px);min-width:0;max-width:100%;white-space:nowrap;font-family:Inter,sans-serif;font-weight:900;font-size:clamp(5px, 1.8vw, 10px);line-height:1;letter-spacing:0.06em;overflow:hidden;background-image:linear-gradient(to right, ${tierBase.map(t => getTierAccent(t)).join(', ')});-webkit-background-clip:text;background-clip:text;color:transparent;`;
 center.textContent = `GIAN NEE FM ● ${exportWeekYear}`;
-  const week = document.createElement('span');
-  week.style.cssText = 'justify-self:end;white-space:nowrap;';
-  week.textContent = `WEEK ${exportWeekNumber}`;
+
+const week = document.createElement('span');
+week.style.cssText = 'justify-self:end;white-space:nowrap;';
+week.textContent = `WEEK ${exportWeekNumber}`;
 
   row.append(brand, center, week);
   strip.append(line, row);
